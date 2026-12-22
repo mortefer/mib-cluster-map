@@ -190,7 +190,7 @@ grep -q '^region[0-9]* = "Korea"' tools/make_metainfo.py ||
 # 12. 2026-12-01: /tmp is the unit's RAM. Every log the package writes there
 #     must start over past a cap; a new one is listed here with how it is
 #     capped, or this fails.
-LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log mib-settings-ui.log mib-settings.log"
+LOGS_CAPPED="clustermap-carkey.log clustermap-calllog.log clustermap-aainput.log clustermap-aatouch.log clustermap-heater.log clustermap-telkey.log clustermap-mediatext.log clustermap-wheelkeys.log gal_dualscreen.log stream-player.log clustermap-gfxstate.log clustermap-wheelzoom.log aacoverart.log vcviewswitch.log carplay_cluster.log stream-player-carplay.log mib-settings-ui.log mib-settings.log"
 for L in `grep -rhoE '/tmp/[A-Za-z0-9_.-]+\.log' src carplay java player scripts greenmenu 2>/dev/null | sed 's|.*/||' | sort -u`; do
     case " $LOGS_CAPPED altscreen111.log VCAndroidAuto.log " in
         *" $L "*) ;;
