@@ -10,14 +10,16 @@ import org.dsi.ifc.androidauto2.ServiceConfiguration;
  * start (TerminalModeApplication's injector). Both methods are as stock.
  *
  * Its constructor starts each feature whose jar the installer added, by
- * name, so a missing one is skipped: local.clustermap.SpeedBadge and
- * SpeedPlace (ClusterMapSpeed.jar, the speed over the cockpit map). Each
+ * name, so a missing one is skipped: local.clustermap.SpeedBadge,
+ * SpeedPlace (ClusterMapSpeed.jar, the speed over the cockpit map and the
+ * knob placing of it and the route tile) and StreetLabel (the same jar,
+ * CLUSTERMAP_STREET_LABEL). Each
  * does nothing until its own setting is on. Nothing here may stop Android
  * Auto from starting.
  */
 public class DSIAndroidAuto2TransferObjectFactory implements IDSIAndroidAuto2TransferObjectFactory {
     private static final String[] FEATURES = {
-        "local.clustermap.SpeedBadge", "local.clustermap.SpeedPlace",
+        "local.clustermap.SpeedBadge", "local.clustermap.SpeedPlace", "local.clustermap.StreetLabel",
     };
     private static boolean started;
 

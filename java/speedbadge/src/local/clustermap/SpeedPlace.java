@@ -7,19 +7,23 @@ import java.io.FileOutputStream;
 import java.lang.reflect.Method;
 
 /**
- * mib-cluster-map: moves the speed badge with the MMI knob, for the green
- * menu's ClusterMap > ClusterMapSpeed (GEM/speed_place.sh).
+ * mib-cluster-map: moves a picture the player draws over the map with the MMI
+ * knob: the speed badge, for the green menu's ClusterMap > ClusterMapSpeed
+ * (GEM/speed_place.sh), and the route tile, for ClusterMap > ClusterMapRoute
+ * (GEM/route_place.sh). Each has its own three files (ITEMS); the knob moves
+ * one at a time.
  *
  * The menu's "move horizontally", "move vertically" or "size" writes "h",
- * "v" or "s" to MOVE. This class's thread sees it within POLL_MS and starts the knob
+ * "v" or "s" to the item's MOVE. This class's thread sees it within POLL_MS and starts the knob
  * mode: each detent of the MMI knob (key 10403, code 17, from the console)
  * moves the badge STEP_PX right or down for a right turn, left or up for a
  * left one, three times that when the turns come fast. The badge keeps the
  * corner it is measured from: a left gap grows, a right gap shrinks. A
  * badge still at the built-in place gets measured from the left (or top)
  * first. For the size a detent is one pixel of height, larger to the right,
- * SIZE_MIN to SIZE_MAX and at most a third of the window's height (the
- * player's limits); the gaps give way so all of it stays inside. Every move is written to PLACE, which the player reads four times
+ * the item's smallest to largest and at most a third of the window's height
+ * (the player's limits), the width keeping the picture's shape; the gaps give
+ * way so all of it stays inside. Every move is written to PLACE, which the player reads four times
  * a second, so the badge moves as the knob turns. Pressing the knob or BACK
  * ends it, and so do IDLE_MS without a turn or the menu's script going; then
  * MOVE says "done" and the script saves the gaps and size as the settings.
@@ -28,21 +32,27 @@ import java.lang.reflect.Method;
  * are kept from the HMI (SpeedPlaceFilter), so the menu's focus stays where
  * it is. Nothing else is touched.
  *
- * Limits come from the player's BADGE_WHERE (WHERE): the window's size and
- * the badge's. Log: SpeedBadge's (/tmp/clustermap-speedbadge.log).
+ * Limits come from the player's WHERE file: the window's size and the
+ * picture's. Log: SpeedBadge's (/tmp/clustermap-speedbadge.log).
  */
 public final class SpeedPlace implements Runnable {
-    private static final String MOVE = System.getProperty("clustermap.speedplace.move",
-            "/tmp/clustermap-speedbadge.move");
-    private static final String PLACE = System.getProperty("clustermap.speedplace.place",
-            "/tmp/clustermap-speedbadge.place");
-    private static final String WHERE = System.getProperty("clustermap.speedplace.where",
-            "/tmp/clustermap-speedbadge.where");
+    /* What the knob can place: name, MOVE, PLACE, WHERE (the player's), smallest and largest height. */
+    private static final String[] NAMES = {"speed badge", "route tile"};
+    private static final String[] MOVES = {
+        System.getProperty("clustermap.speedplace.move", "/tmp/clustermap-speedbadge.move"),
+        "/tmp/clustermap-routetile.move"};
+    private static final String[] PLACES = {
+        System.getProperty("clustermap.speedplace.place", "/tmp/clustermap-speedbadge.place"),
+        "/tmp/clustermap-routetile.place"};
+    private static final String[] WHERES = {
+        System.getProperty("clustermap.speedplace.where", "/tmp/clustermap-speedbadge.where"),
+        "/tmp/clustermap-routetile.where"};
+    private static final int[] SIZE_MINS = {30, 40};
+    private static final int[] SIZE_MAXS = {120, 160};
     private static final long POLL_MS = 500L, IDLE_MS = 30000L, FAST_MS = 90L, MAX_MS = 120000L;
     private static final int KEY_PRESSED = 10401, KEY_RELEASED = 10402, KEY_TURNED = 10403;
     private static final int KEY_KNOB = 17, KEY_BACK = 15, KBD_FCC = 1;
     private static final int STEP_PX = 2, FAST = 3, RIGHTTURN = 0;
-    private static final int SIZE_MIN = 30, SIZE_MAX = 120;
     private static final int L = 0, R = 1, T = 2, B = 3;
 
     /* Read by the filter on HMI posting threads. */
@@ -54,11 +64,14 @@ public final class SpeedPlace implements Runnable {
     private static SpeedPlaceFilter filter;
 
     /* Under WAKE. */
+    private static int item;            // which of ITEMS the knob moves
+    private static String MOVE = MOVES[0], PLACE = PLACES[0];
     private static char mode = 'h';     // h, v or s, as in MOVE
     private static boolean dirty, finish;
     private static int[] gap = {-1, -1, -1, -1};
     private static int size;            // 0: the place's own
     private static int winW, winH, x, y, w, h;
+    private static int shapeW = 3, shapeH = 2;   // the picture's width to height, from WHERE
     private static long lastTurn, startedAt;
     private static int heldRelease = -1, turns;
 
@@ -85,9 +98,11 @@ public final class SpeedPlace implements Runnable {
         while (true) {
             try {
                 if (!active) {
-                    String m = read(MOVE);
-                    if ("h".equals(m) || "v".equals(m) || "s".equals(m)) {
-                        begin(m.charAt(0));
+                    for (int i = 0; i < MOVES.length && !active; i++) {
+                        String m = read(MOVES[i]);
+                        if ("h".equals(m) || "v".equals(m) || "s".equals(m)) {
+                            begin(i, m.charAt(0));
+                        }
                     }
                     Thread.sleep(POLL_MS);
                     continue;
@@ -104,23 +119,26 @@ public final class SpeedPlace implements Runnable {
         }
     }
 
-    private static void begin(char m) {
+    private static void begin(int which, char m) {
         if (filter == null) {
             install();
             if (filter == null) {
-                write(MOVE, "failed");
+                write(MOVES[which], "failed");
                 return;
             }
         }
-        int[] g = ints(read(PLACE), 5);
-        int[] where = ints(read(WHERE), 6);
-        if (where == null || where[0] <= 0 || where[1] <= 0) {
-            // without the window's size the badge could be sent off the screen
-            SpeedBadge.log("place: the player has not said where the badge is; not started");
-            write(MOVE, "failed");
+        int[] g = ints(read(PLACES[which]), 5);
+        int[] where = ints(read(WHERES[which]), 6);
+        if (where == null || where[0] <= 0 || where[1] <= 0 || where[4] <= 0 || where[5] <= 0) {
+            // without the window's size the picture could be sent off the screen
+            SpeedBadge.log(cat(cat("place: the player has not said where the ", NAMES[which]), " is; not started"));
+            write(MOVES[which], "failed");
             return;
         }
         synchronized (WAKE) {
+            item = which;
+            MOVE = MOVES[which];
+            PLACE = PLACES[which];
             if (g != null) {
                 gap = new int[] {g[L], g[R], g[T], g[B]};
                 size = g[4];
@@ -134,6 +152,8 @@ public final class SpeedPlace implements Runnable {
             y = where[3];
             w = where[4];
             h = where[5];
+            shapeW = w;
+            shapeH = h;
             mode = m;
             dirty = finish = false;
             turns = 0;
@@ -143,7 +163,7 @@ public final class SpeedPlace implements Runnable {
             active = true;
         }
         write(MOVE, "busy");
-        SpeedBadge.log(new StringBuffer(96).append("place: ")
+        SpeedBadge.log(new StringBuffer(96).append("place: ").append(NAMES[which]).append(", ")
                 .append(m == 'h' ? "moving horizontally" : m == 'v' ? "moving vertically" : "changing the size")
                 .append(" with the knob, from ").append(gaps()).toString());
     }
@@ -184,7 +204,7 @@ public final class SpeedPlace implements Runnable {
             }
             write(PLACE, gaps());
             write(MOVE, "done");
-            SpeedBadge.log(new StringBuffer(96).append("place: done (").append(why).append("), ").append(n)
+            SpeedBadge.log(new StringBuffer(96).append("place: ").append(NAMES[item]).append(" done (").append(why).append("), ").append(n)
                     .append(" turns, gaps and size ").append(gaps()).toString());
         }
     }
@@ -234,9 +254,9 @@ public final class SpeedPlace implements Runnable {
     /* d > 0: right, down or larger. Keeps the corner; under WAKE. */
     private static void move(int d) {
         if (mode == 's') {
-            int most = Math.min(SIZE_MAX, Math.min(winH / 3, winW * 2 / 3));
-            h = Math.max(SIZE_MIN, Math.min(most, h + d));
-            w = h * 3 / 2; // the player's BADGE_WIDTH
+            int most = Math.min(SIZE_MAXS[item], Math.min(winH / 3, winW * shapeH / shapeW));
+            h = Math.max(SIZE_MINS[item], Math.min(most, h + d));
+            w = h * shapeW / shapeH; // the picture keeps its shape, as the player draws it
             size = h;
             for (int i = 0; i < 4; i++) {
                 if (gap[i] >= 0) {

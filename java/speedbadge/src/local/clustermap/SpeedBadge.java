@@ -685,7 +685,7 @@ public final class SpeedBadge implements Runnable,
 
     // ---------------------------------------------------------------- common
 
-    private static String conf() {
+    static String conf() {
         File f = new File(CONF);
         if (!f.exists()) {
             return "";
@@ -710,7 +710,7 @@ public final class SpeedBadge implements Runnable,
     }
 
     /* The whole line is in the settings: at the start or after a newline. */
-    private static boolean has(String text, String line) {
+    static boolean has(String text, String line) {
         return text.startsWith(line) || text.indexOf(cat("\n", line)) >= 0;
     }
 
