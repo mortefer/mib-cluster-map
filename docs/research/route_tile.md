@@ -55,8 +55,11 @@ C7.5, joined to the card's right edge, only the outer corners rounded.
   "27m", "1h05m", "2h", "<1m". Each line centred, shrunk to fit if needed.
 - No next step: no header, the two lines in the middle of the tile.
 - Day look: the teal is read from the picture, so it follows Google's
-  colours; the strip is near-black in both until the day card's colours
-  are known (the player logs the colour under its sample point).
+  colours. The strip is near-black at night and white by day (numbers
+  #202124, units #5F6368), switched by the map's brightness under the card
+  (the middle of five points; day above 150, night below 110). Not yet
+  car-checked: the player logs the colour under its sample point and the
+  map's brightness as they change, for the first day drive.
 
 - One column, flush against the card's right edge, the card's height. Only
   the outer corners are rounded (the card's radius), so card and column

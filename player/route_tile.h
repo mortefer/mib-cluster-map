@@ -88,6 +88,13 @@ static unsigned g_routeTeal = 0;          /* RRGGBB read from the card, 0 = none
 static bool g_routeTealOk = false;
 #define ROUTE_DEFAULT_TEAL 0x1E8E7Eu
 #define ROUTE_COLOUR_LOGS 300
+/* Google's day look: the strip white, the numbers dark. Told from the map's
+ * brightness under the card (route_map_luma): day above ROUTE_DAY_LUMA,
+ * night again below ROUTE_NIGHT_LUMA. Not yet car-checked: the day colours
+ * are the ones Google uses elsewhere (#FFFFFF, #202124, #5F6368). */
+#define ROUTE_DAY_LUMA 150
+#define ROUTE_NIGHT_LUMA 110
+static bool g_routeDay = false;
 
 /* What the texture was made for. */
 static char g_routeShownKey[256] = "";
@@ -436,8 +443,14 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
         if (lw > maxW) { lp *= maxW / lw; lw = maxW; }
         route_rich(ink, dim, w, h, lines[i].t, (w - lw) / 2.0f, lines[i].base, lp);
     }
-    float tr, tg, tb, sr = 0x20 / 255.0f, sg = 0x21 / 255.0f, sb = 0x24 / 255.0f;
-    const float gr = 0x9A / 255.0f, gg = 0xA0 / 255.0f, gb = 0xA6 / 255.0f;   /* units: Google's grey */
+    /* Night: Google's near-black strip, white numbers, grey units. Day: white
+     * strip, near-black numbers, darker grey units. The header is white on
+     * teal in both. */
+    const bool day = g_routeDay;
+    float tr, tg, tb;
+    const float sr = day ? 1.0f : 0x20 / 255.0f, sg = day ? 1.0f : 0x21 / 255.0f, sb = day ? 1.0f : 0x24 / 255.0f;
+    const float nr = day ? 0x20 / 255.0f : 1.0f, ng = day ? 0x21 / 255.0f : 1.0f, nb = day ? 0x24 / 255.0f : 1.0f;
+    const float gr = (day ? 0x5F : 0x9A) / 255.0f, gg = (day ? 0x63 : 0xA0) / 255.0f, gb = (day ? 0x68 : 0xA6) / 255.0f;
     badge_rgb(teal, &tr, &tg, &tb);
     for (int yy = 0; yy < h; ++yy) {
         for (int x = 0; x < w; ++x) {
@@ -445,10 +458,12 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
             float br = yy < split ? tr : sr, bg = yy < split ? tg : sg, bb = yy < split ? tb : sb;
             float q = dim[(size_t)yy * w + x], k = ink[(size_t)yy * w + x];
             br += (gr - br) * q; bg += (gg - bg) * q; bb += (gb - bb) * q;
+            /* the ink: white in the header, the strip's number colour below */
+            float ir = yy < split ? 1.0f : nr, ig = yy < split ? 1.0f : ng, ib = yy < split ? 1.0f : nb;
             unsigned char* p = px + ((size_t)yy * w + x) * 4;
-            p[0] = (unsigned char)(badge_clamp01(br + (1.0f - br) * k) * 255.0f + 0.5f);
-            p[1] = (unsigned char)(badge_clamp01(bg + (1.0f - bg) * k) * 255.0f + 0.5f);
-            p[2] = (unsigned char)(badge_clamp01(bb + (1.0f - bb) * k) * 255.0f + 0.5f);
+            p[0] = (unsigned char)(badge_clamp01(br + (ir - br) * k) * 255.0f + 0.5f);
+            p[1] = (unsigned char)(badge_clamp01(bg + (ig - bg) * k) * 255.0f + 0.5f);
+            p[2] = (unsigned char)(badge_clamp01(bb + (ib - bb) * k) * 255.0f + 0.5f);
             p[3] = (unsigned char)(a * 255.0f + 0.5f);
         }
     }
@@ -562,6 +577,23 @@ static bool route_sample(int winW, int winH, int x, int y, unsigned* rgb) {
     int r = p[0], g = p[1], b = p[2];
     /* teal: green and blue well over red, not too dark */
     return g - r >= 40 && b - r >= 25 && g + b >= 120;
+}
+
+/* The map's brightness (0-255) just under Google's card: the middle of five
+ * points across the window ROUTE_MAP_BELOW lines under the tile, so a label
+ * or a road under one of them does not decide it. -1 off the window. */
+#define ROUTE_MAP_BELOW 24
+static int route_map_luma(int winW, int winH, int y) {
+    if (y < 0 || y >= winH) return -1;
+    int v[5];
+    for (int i = 0; i < 5; ++i) {
+        unsigned char p[4] = { 0, 0, 0, 0 };
+        glReadPixels(winW * (i + 1) / 6, winH - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+        v[i] = (p[0] * 299 + p[1] * 587 + p[2] * 114) / 1000;
+    }
+    for (int i = 1; i < 5; ++i)
+        for (int j = i; j > 0 && v[j - 1] > v[j]; --j) { int t = v[j]; v[j] = v[j - 1]; v[j - 1] = t; }
+    return v[2];
 }
 
 /* ---- settings ----------------------------------------------------------- */
@@ -689,11 +721,17 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
         static uint64_t s_logUs = 0;
         static int s_logs = 0;
         if (s_logs < ROUTE_COLOUR_LOGS && rgb != s_logRgb && (s_logUs == 0 || nowUs - s_logUs >= 10000000ULL)) {
-            LOG("route tile: colour at %d,%d #%06X (%s)", x - 6, y + size / 4, rgb, ok ? "card" : "not the card");
+            LOG("route tile: colour at %d,%d #%06X (%s), map brightness %d", x - 6, y + size / 4, rgb,
+                ok ? "card" : "not the card", route_map_luma(winW, winH, y + size + ROUTE_MAP_BELOW));
             s_logRgb = rgb;
             s_logUs = nowUs;
             ++s_logs;
         }
+        int luma = route_map_luma(winW, winH, y + size + ROUTE_MAP_BELOW);
+        bool day = luma < 0 ? g_routeDay : g_routeDay ? luma > ROUTE_NIGHT_LUMA : luma > ROUTE_DAY_LUMA;
+        if (day != g_routeDay)
+            LOG("route tile: %s look (map brightness %d under the card)", day ? "day" : "night", luma);
+        g_routeDay = day;
         g_routeTealOk = ok;
         if (ok) {
             /* steady: a small change (video noise) does not redraw it */
@@ -727,7 +765,7 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
     s_why = 0;
 
     char key[256];
-    snprintf(key, sizeof key, "%dx%d|%06X|%d|%d/%d/%d|%s|%s|%s", width, size, teal, withThen,
+    snprintf(key, sizeof key, "%dx%d|%06X|%d%d|%d/%d/%d|%s|%s|%s", width, size, teal, withThen, g_routeDay,
              d.thenType, d.thenExit, d.thenAngle, l1, l2, l3);
     if (!g_routeTex || strcmp(key, g_routeShownKey) != 0) {
         if (!overlay_program() || !route_render(width, size, d, teal, withThen, l1, l2, l3)) {
