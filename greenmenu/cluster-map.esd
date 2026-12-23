@@ -15,6 +15,7 @@
 #   ClusterMapCalls      CarPlay calls: wheel keys answer / refuse, caller on the cockpit (AU57x)
 #   ClusterMapCarKey     hold the console CAR key to raise / lower the car (AU57x)
 #   ClusterMapSpeed      the speed over the map: on/off, type, place and size
+#   ClusterMapRoute      the route tile beside the turn card, the car's street label
 #   ClusterMapHeaterKey  hold the console RADIO key for the auxiliary heater (AU57x)
 # The four entries most owners use stay on the first screen, numbered, so a
 # reply can say "ClusterMap > 3". Screen names are one word and unique across
@@ -672,3 +673,68 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/speed_badge_status.sh"
     label   "14. Speed: status and last lines"
+
+###########################################################################################
+screen ClusterMapRoute ClusterMap
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "mib-cluster-map: route tile beside Google's turn card (test)."
+    poll    0
+
+keyValue
+    value   String sys 0x00000000 0
+    label   "Without full frame. ON sets Android Auto 1.7: reboot after."
+    poll    0
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_tile_on.sh"
+    label   "1. Route tile ON"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_tile_off.sh"
+    label   "2. Route tile OFF"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_place_top_left.sh"
+    label   "3. Start from the top left"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_place_top_right.sh"
+    label   "4. Start from the top right"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_place_bottom_left.sh"
+    label   "5. Start from the bottom left"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_place_bottom_right.sh"
+    label   "6. Start from the bottom right"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_place_move_h.sh"
+    label   "7. Move horizontally: turn the knob, press it to save"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_place_move_v.sh"
+    label   "8. Move vertically: turn the knob, press it to save"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_place_size.sh"
+    label   "9. Size: turn the knob, press it to save"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_place_reset.sh"
+    label   "10. Back to the built-in place and size"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/street_label_hide.sh"
+    label   "11. Car's street label at the bottom: HIDE"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/street_label_stock.sh"
+    label   "12. Car's street label at the bottom: as stock"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_tile_status.sh"
+    label   "13. Route tile: status and last lines"

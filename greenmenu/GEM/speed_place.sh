@@ -1,6 +1,8 @@
 #!/bin/sh
-# Green menu: places the speed badge (ClusterMap > ClusterMapSpeed, 4 to 11).
-#   speed_place.sh tl|tr|bl|br   start from a corner, GAP from both edges
+# Green menu: places the speed badge (ClusterMap > ClusterMapSpeed, 4 to 11),
+# or with "route" first the route tile (ClusterMap > ClusterMapRoute, 3 to 10;
+# route_place.sh), the same way with its own files and settings.
+#   speed_place.sh [route] tl|tr|bl|br   start from a corner, GAP from both edges
 #   speed_place.sh h|v           move it with the MMI knob (the jar's
 #                                SpeedPlace), until the knob or BACK is
 #                                pressed or 30 s pass without a turn
@@ -13,12 +15,29 @@
 # window, so owners' places can become built-in ones.
 . "`dirname "$0"`/common.sh"
 CONF=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
-PLACE=/tmp/clustermap-speedbadge.place
-MOVE=/tmp/clustermap-speedbadge.move
-WHERE=/tmp/clustermap-speedbadge.where
+# The knob mode (SpeedPlace in ClusterMapSpeed.jar) logs to the badge's log for both.
 BADGE_LOG=/tmp/clustermap-speedbadge.log
-RECORD="$PKG/run_logs/speed_badge_places.txt"
 GAP=8
+if [ "${1:-}" = route ]; then
+    shift
+    NAME_IS="Route tile"
+    KEY=CLUSTERMAP_ROUTE_TILE
+    PLACE=/tmp/clustermap-routetile.place
+    MOVE=/tmp/clustermap-routetile.move
+    WHERE=/tmp/clustermap-routetile.where
+    RECORD="$PKG/run_logs/route_tile_places.txt"
+    BUILT_IN="joined to Google's turn card"
+    MENU="ClusterMapRoute 1"
+else
+    NAME_IS="Speed badge"
+    KEY=CLUSTERMAP_SPEED_BADGE
+    PLACE=/tmp/clustermap-speedbadge.place
+    MOVE=/tmp/clustermap-speedbadge.move
+    WHERE=/tmp/clustermap-speedbadge.where
+    RECORD="$PKG/run_logs/speed_badge_places.txt"
+    BUILT_IN="centred over the traffic sign"
+    MENU="ClusterMapSpeed 1 or 2"
+fi
 WHAT=${1:-}
 
 setting()
@@ -40,11 +59,11 @@ current()
     [ -n "$GS" ] || GL=
     case "$GL" in
         *[!0-9-]*|"")
-            GL=`setting CLUSTERMAP_SPEED_BADGE_LEFT`
-            GR=`setting CLUSTERMAP_SPEED_BADGE_RIGHT`
-            GT=`setting CLUSTERMAP_SPEED_BADGE_TOP`
-            GB=`setting CLUSTERMAP_SPEED_BADGE_BOTTOM`
-            GS=`setting CLUSTERMAP_SPEED_BADGE_SIZE`
+            GL=`setting ${KEY}_LEFT`
+            GR=`setting ${KEY}_RIGHT`
+            GT=`setting ${KEY}_TOP`
+            GB=`setting ${KEY}_BOTTOM`
+            GS=`setting ${KEY}_SIZE`
             if [ "$GS" = -1 ]; then GS=0; fi
             ;;
     esac
@@ -62,7 +81,7 @@ save()
     for kv in LEFT=$GL RIGHT=$GR TOP=$GT BOTTOM=$GB SIZE=$GS; do
         k=${kv%%=*}
         v=${kv#*=}
-        out=`sh "$PKG/scripts/menu_switch.sh" CLUSTERMAP_SPEED_BADGE_$k "$v" now "Speed badge $k $v" 2>&1`
+        out=`sh "$PKG/scripts/menu_switch.sh" ${KEY}_$k "$v" now "$NAME_IS $k $v" 2>&1`
         case $? in
             0|3) ;;
             *) echo "$out"; ok=0 ;;
@@ -77,7 +96,7 @@ words()
     s=""
     [ "$GL" -ge 0 ] && s="$GL px from the left"
     [ "$GR" -ge 0 ] && s="$GR px from the right"
-    [ -n "$s" ] || s="centred over the traffic sign"
+    [ -n "$s" ] || s="$BUILT_IN"
     if [ "$GT" -ge 0 ]; then s="$s, $GT px from the top"
     elif [ "$GB" -ge 0 ]; then s="$s, $GB px from the bottom"
     fi
@@ -100,7 +119,7 @@ record()
         *[!0-9]*|"") ;;
         *) centre="`expr $X + $BW / 2`,`expr $Y + $BH / 2`" ;;
     esac
-    line="speed badge place ($1): train $TRAIN, ${view}window ${WW}x$WH, type $ST, size $GS (drawn $BH), left $GL right $GR top $GT bottom $GB, at $X,$Y, centre $centre"
+    line="$NAME_IS place ($1): train $TRAIN, ${view}window ${WW}x$WH, type $ST, size $GS (drawn $BH), left $GL right $GR top $GT bottom $GB, at $X,$Y, centre $centre"
     mkdir -p "$PKG/run_logs" 2>/dev/null
     echo "$line" >> "$RECORD" 2>/dev/null || echo "Note: could not write $RECORD."
     echo "$line" >> "$BADGE_LOG" 2>/dev/null
@@ -109,7 +128,7 @@ record()
 on_cockpit()
 {
     [ -r "$WHERE" ] || return 1
-    [ "`setting CLUSTERMAP_SPEED_BADGE`" = 1 ]
+    [ "`setting $KEY`" = 1 ]
 }
 
 case "$WHAT" in
@@ -126,7 +145,7 @@ case "$WHAT" in
         save || exit 1
         sleep 1
         record "start $NAME"
-        echo "Speed badge: $NAME corner, `words`. Saved."
+        echo "$NAME_IS: $NAME corner, `words`. Saved."
         ;;
     reset)
         GL=-1; GR=-1; GT=-1; GB=-1; GS=0
@@ -134,15 +153,15 @@ case "$WHAT" in
         save || exit 1
         sleep 1
         record "built-in place"
-        echo "Speed badge: back to its built-in place and size. Saved."
+        echo "$NAME_IS: back to its built-in place and size. Saved."
         ;;
     h|v|s)
         if ! sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar; then
-            echo "The speed badge's jar (ClusterMapSpeed.jar) is not loaded, so the knob cannot move the badge. Turn the badge ON, install again (ClusterMap > 2) and reboot."
+            echo "The knob's jar (ClusterMapSpeed.jar) is not loaded, so the knob cannot move it. Install again (ClusterMap > 2) and reboot."
             exit 1
         fi
         if ! on_cockpit; then
-            echo "The speed badge is not on the cockpit now. Turn it ON (ClusterMapSpeed 1 or 2), connect the phone so the map shows, then try again."
+            echo "$NAME_IS is not on the cockpit now. Turn it ON ($MENU), connect the phone so the map shows, then try again."
             exit 1
         fi
         current
@@ -168,7 +187,7 @@ case "$WHAT" in
             done) ;;
             failed) echo "The knob could not be taken over (see $BADGE_LOG). Nothing changed."; exit 1 ;;
             noanswer) echo "The jar did not answer: it starts with the navigation, so wait a minute after start-up and try again."; exit 1 ;;
-            *) echo "No answer from the knob mode in time. The badge stays where it is now, not saved."; exit 1 ;;
+            *) echo "No answer from the knob mode in time. It stays where it is now, not saved."; exit 1 ;;
         esac
         current
         save || exit 1
@@ -180,10 +199,10 @@ case "$WHAT" in
         esac
         SZ="$GS px high"
         if [ "$GS" = 0 ]; then SZ="the built-in size"; fi
-        echo "Speed badge saved: `words`, $SZ."
+        echo "$NAME_IS saved: `words`, $SZ."
         ;;
     *)
-        echo "usage: $0 tl|tr|bl|br|h|v|s|reset" >&2
+        echo "usage: $0 [route] tl|tr|bl|br|h|v|s|reset" >&2
         exit 2
         ;;
 esac

@@ -919,6 +919,33 @@ if [ -f "$PRELOAD_WRITE_DIR/hd_step" ]; then
         echo "HD recovery: the saved smaller frame was cleared; starting at the chosen frame again."
     fi
 fi
+# Route tile (CLUSTERMAP_ROUTE_TILE=1, player/route_tile.h): the phone sends
+# the route's time, distance and arrival only from Android Auto 1.6, and the
+# hook reads the 1.7 schema, so without full frame the settings copy claims
+# 1.7 where the owner's line is lower (the card's file is not changed). With
+# full frame Google draws all of it itself: the tile stays hidden and the
+# version as written.
+ROUTE_TILE=`sed -n 's/^CLUSTERMAP_ROUTE_TILE=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+if [ "$ROUTE_TILE" = 1 ]; then
+    if [ "$FULL_FRAME" = 1 ]; then
+        echo "Route tile: on, but CLUSTERMAP_FULL_FRAME is on, where Google draws the route itself; the tile stays hidden and the protocol version is not changed."
+    else
+        RT_MINOR=`sed -n 's/^GAL_DUALSCREEN_AAP_MINOR=\([0-9]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
+        if [ -n "$AAP_MINOR" ]; then
+            echo "Route tile: on; the protocol version is the --aap-minor given ($AAP_MINOR)."
+        elif [ -n "$RT_MINOR" ] && [ "$RT_MINOR" -ge 6 ]; then
+            echo "Route tile: on; Android Auto 1.$RT_MINOR as set."
+        elif sed -e '/^[ 	]*GAL_DUALSCREEN_AAP_MINOR[ 	]*=/d' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
+                > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+             echo "GAL_DUALSCREEN_AAP_MINOR=7" >> "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+             mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
+            echo "Route tile: on; the unit claims Android Auto 1.7 (was 1.${RT_MINOR:-2}), as the tile needs. A test: check the cockpit's own turn arrows and the HUD on the first route, and phone calls."
+        else
+            rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
+            echo "WARNING: could not set Android Auto 1.7 for the route tile; the tile gets no route data." >&2
+        fi
+    fi
+fi
 if [ "$HD1080_AUTO" = 1 ] && [ "$FRAME_MODE" = 1080p ]; then
     echo "CLUSTERMAP_1080P: on, the tested default on $TRAIN (CLUSTERMAP_1080P=0 in gal_dualscreen.conf, or Sharper map OFF in the green menu, turns it off)."
 fi
