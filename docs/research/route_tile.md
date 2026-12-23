@@ -198,14 +198,15 @@ as the phone sends).
 - The teal is sampled from the decoded frame at a point inside the card
   (left of the column, at its middle), the same way the cursor's look reads
   the picture.
-- The "Then" arrow (as built): Roboto has no left, right or slanted arrows,
-  only ↑, so the tile turns its ↑ (drawn a pixel bolder) to the manoeuvre:
-  slight 45°, normal 90°, sharp 135°, U-turn 180°, keep and fork 30°;
-  roundabouts to their exit angle, with the exit number beside it. Shown
-  whenever the phone sends a second step. (First planned: our own drawn
-  arrows for the common manoeuvres (left,
-  right, slight, sharp, U-turn, roundabout with exit number, keep left/right,
-  straight), in the card's white.
+- The "Then" icon (as built, 2026-12-24): Google's own Material Symbols
+  Rounded icons, weight 600 (Apache 2.0, `thirdparty/material-symbols/
+  LICENSE`), 19 of them at 48 px in `player/route_font.h`: straight, slight,
+  normal and sharp turns, U-turns, forks (and keep left/right), ramps,
+  merge, roundabout left/right (by the exit's side, with the exit number
+  beside it), ferry, car train, destination (`route_icon_for`). A
+  manoeuvre with no icon falls back to Roboto's ↑ turned to it. Shown
+  whenever the phone sends a second step. (The first build turned ↑ for
+  every manoeuvre; a roundabout then read as "→ 2".)
 - Font (as built): Roboto Medium v2.138 (Apache 2.0,
   `thirdparty/roboto/LICENSE`), 322 glyphs at 32 px in `player/route_font.h`,
   made by `tools/make_route_font.py`; scaled down with an area average.

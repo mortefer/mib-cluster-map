@@ -28,9 +28,10 @@
  * the last teal, or a default one, so it can be placed at a standstill.
  *
  * Text: Roboto Medium (player/route_font.h, tools/make_route_font.py),
- * scaled down with an area average. The arrow is Roboto's up arrow turned to
- * the manoeuvre (Roboto has no other arrows); a roundabout gets its exit
- * angle and number.
+ * scaled down with an area average. The turn: the Material Symbols icon
+ * Google shows for the manoeuvre (route_icon_for), or for one with none
+ * Roboto's up arrow turned to it; a roundabout gets the icon of its exit's
+ * side and the exit number.
  *
  * Placing as the speed badge's (player/badge.h): ROUTE_PLACE from the green
  * menu's knob mode (SpeedPlace in ClusterMapSpeed.jar), the settings, else
@@ -183,6 +184,31 @@ static void route_text(float* cov, int w, int h, const char* text, float x, floa
     }
 }
 
+/* A turn icon (kRouteIcons, Material Symbols), its em es pixels, its box
+ * centred on (cx, cy); false if the font has no such icon. */
+static bool route_icon(float* cov, int w, int h, float cx, float cy, float es, unsigned cp) {
+    const RouteGlyph* g = NULL;
+    for (size_t i = 0; i < sizeof(kRouteIcons) / sizeof(kRouteIcons[0]); ++i)
+        if (kRouteIcons[i].cp == cp) { g = &kRouteIcons[i]; break; }
+    if (!g || !g->w || !g->h) return false;
+    const float k = ROUTE_ICON_SIZE / es;         /* glyph pixels per target pixel */
+    const float bw = g->w / k, bh = g->h / k, x0 = cx - bw / 2.0f, y0 = cy - bh / 2.0f;
+    for (int y = (int)y0; y <= (int)(y0 + bh) + 1; ++y) {
+        if (y < 0 || y >= h) continue;
+        for (int x = (int)x0; x <= (int)(x0 + bw) + 1; ++x) {
+            if (x < 0 || x >= w) continue;
+            float sum = 0.0f;
+            for (int sj = 0; sj < 3; ++sj)
+                for (int si = 0; si < 3; ++si)
+                    sum += route_glyph_at(g, (x + (si + 0.5f) / 3.0f - x0) * k, (y + (sj + 0.5f) / 3.0f - y0) * k);
+            float& c = cov[(size_t)y * w + x];
+            c += sum / 9.0f;
+            if (c > 1.0f) c = 1.0f;
+        }
+    }
+    return true;
+}
+
 /* The up arrow, its box centred on (cx, cy) and h high, turned deg degrees
  * clockwise (90 = right). */
 static void route_arrow(float* cov, int w, int h, float cx, float cy, float ah, float deg) {
@@ -234,6 +260,34 @@ static float route_turn(int type, int angle) {
 
 static bool route_roundabout(int type) { return (type >= 32 && type <= 35) || (type >= 43 && type <= 46); }
 
+/* 1.7 NavigationType as the Material icon Google itself shows for it; 0 for
+ * none (the turned arrow then). Roundabouts by the exit's side. */
+static unsigned route_icon_for(int type, int angle) {
+    switch (type) {
+    case 1: case 2: case 36: return ROUTE_ICON_STRAIGHT;   /* depart, name change, straight */
+    case 3: case 25: return ROUTE_ICON_FORK_LEFT;          /* keep left, fork left */
+    case 4: case 26: return ROUTE_ICON_FORK_RIGHT;
+    case 5: return ROUTE_ICON_TURN_SLIGHT_LEFT;
+    case 6: return ROUTE_ICON_TURN_SLIGHT_RIGHT;
+    case 7: return ROUTE_ICON_TURN_LEFT;
+    case 8: return ROUTE_ICON_TURN_RIGHT;
+    case 9: return ROUTE_ICON_TURN_SHARP_LEFT;
+    case 10: return ROUTE_ICON_TURN_SHARP_RIGHT;
+    case 11: case 19: return ROUTE_ICON_U_TURN_LEFT;       /* u-turn, on-ramp u-turn */
+    case 12: case 20: return ROUTE_ICON_U_TURN_RIGHT;
+    case 13: case 15: case 17: case 21: case 23: return ROUTE_ICON_RAMP_LEFT;
+    case 14: case 16: case 18: case 22: case 24: return ROUTE_ICON_RAMP_RIGHT;
+    case 27: case 28: case 29: return ROUTE_ICON_MERGE;
+    case 37: case 47: case 48: return ROUTE_ICON_DIRECTIONS_BOAT;
+    case 38: case 49: case 50: return ROUTE_ICON_TRAIN;
+    case 39: case 40: case 41: case 42: return ROUTE_ICON_LOCATION_ON;
+    default:
+        if (route_roundabout(type))
+            return route_turn(type, angle) < 0.0f ? ROUTE_ICON_ROUNDABOUT_LEFT : ROUTE_ICON_ROUNDABOUT_RIGHT;
+        return 0;
+    }
+}
+
 /* ---- the picture -------------------------------------------------------- */
 
 /* Time left as Google writes it. */
@@ -278,7 +332,9 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
     const float pad = w * 0.10f;
     /* "Then" row: the word and the arrow, centred together. */
     if (withThen) {
-        float tpx = split * 0.50f * ROUTE_TEXT_SCALE, aw = split * 0.78f, gap = split * 0.10f;
+        unsigned icon = route_icon_for(d.thenType, d.thenAngle);
+        float tpx = split * 0.50f * ROUTE_TEXT_SCALE, gap = split * 0.10f;
+        float aw = icon ? split * 0.92f : split * 0.78f;  /* the icon's em, or the arrow's height */
         bool rb = route_roundabout(d.thenType) && d.thenExit > 0;
         char exitNo[12] = "";
         if (rb) snprintf(exitNo, sizeof exitNo, "%d", d.thenExit);
@@ -292,7 +348,8 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
         }
         float x = (w - total) / 2.0f, base = split * 0.5f + tpx * 0.36f;
         route_text(ink, w, h, "Then", x, base, tpx);
-        route_arrow(ink, w, h, x + tw + gap + aw / 2.0f, split * 0.5f, aw, route_turn(d.thenType, d.thenAngle));
+        if (!icon || !route_icon(ink, w, h, x + tw + gap + aw / 2.0f, split * 0.5f, aw, icon))
+            route_arrow(ink, w, h, x + tw + gap + aw / 2.0f, split * 0.5f, split * 0.78f, route_turn(d.thenType, d.thenAngle));
         if (rb) route_text(ink, w, h, exitNo, x + tw + gap + aw + gap * 0.5f, base, tpx * 0.8f);
     }
     /* The strip: up to three lines, left-aligned at the padding (the arrival
