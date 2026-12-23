@@ -1,0 +1,611 @@
+/*
+ * Route tile beside Google's turn card (docs/research/route_tile.md).
+ *
+ * Without full frame Google draws its turn card alone. CLUSTERMAP_ROUTE_TILE=1
+ * draws, as a column joined to the card's right edge in the card's own look,
+ * what Google draws under it with full frame:
+ *   top, on the card's teal:  "Then" and the turn after the next (only when
+ *                             the phone sends a second step);
+ *   below, on Google's near-black strip, white, left-aligned:
+ *                             time left ("27 min", "1 h 5 min"),
+ *                             distance left (the phone's own text, "21 km"),
+ *                             arrival time (the phone's own clock, "18:26").
+ * Only the outer corners are rounded, so card and column read as one card.
+ *
+ * Where the data comes from: the hook's src/nav_route.c writes ROUTE_STATE
+ * (key=value lines, end=<seq> last) from every Android Auto 1.6+ route
+ * message; the unit claims 1.7 for it (the installer and the green menu's
+ * switch). No file, one older than ROUTE_STALE_S, active=0 or nothing to show:
+ * no tile. Never with CLUSTERMAP_FULL_FRAME=1, where Google draws all of it.
+ *
+ * The teal is read from the picture itself, at a point inside the card just
+ * left of the tile (glReadPixels of one pixel, every ROUTE_SAMPLE_US), so it
+ * follows Google's day and night colours. If that point does not look like
+ * the card (no route on screen, something over it), there is no tile. While
+ * the green menu places the tile (ROUTE_MOVE says so) it shows sample text on
+ * the last teal, or a default one, so it can be placed at a standstill.
+ *
+ * Text: Roboto Medium (player/route_font.h, tools/make_route_font.py),
+ * scaled down with an area average. The arrow is Roboto's up arrow turned to
+ * the manoeuvre (Roboto has no other arrows); a roundabout gets its exit
+ * angle and number.
+ *
+ * Placing as the speed badge's (player/badge.h): ROUTE_PLACE from the green
+ * menu's knob mode (SpeedPlace in ClusterMapSpeed.jar), the settings, else
+ * the place built in for the window's size; the player writes ROUTE_WHERE.
+ *
+ *   CLUSTERMAP_ROUTE_TILE         1 on
+ *   CLUSTERMAP_ROUTE_TILE_SIZE    height in window pixels, 0 = the place's
+ *   CLUSTERMAP_ROUTE_TILE_LEFT / _RIGHT / _TOP / _BOTTOM   gaps, -1 = the place's
+ *
+ * OpenGL paths only, as the badge (Audi's hardware decoder drawing straight
+ * to the cockpit leaves nothing to draw on).
+ */
+#include "route_font.h"
+
+/* g_routeOn (CLUSTERMAP_ROUTE_TILE) is with the decoder's settings in
+ * opengl_gpu.cc, which says when the direct decoder leaves no tile. */
+static bool g_routeFullFrame = false;     /* CLUSTERMAP_FULL_FRAME=1: Google draws it */
+static int g_routeSize = 0, g_routeLeft = -1, g_routeRight = -1, g_routeTop = -1, g_routeBottom = -1;
+static GLuint g_routeTex = 0;
+static bool g_routeFailed = false;
+
+#define ROUTE_STATE "/tmp/clustermap-route.state"
+#define ROUTE_PLACE "/tmp/clustermap-routetile.place"
+#define ROUTE_WHERE "/tmp/clustermap-routetile.where"
+#define ROUTE_MOVE "/tmp/clustermap-routetile.move"
+#define ROUTE_STALE_S 10                  /* the phone sends 0x8007 about once a second */
+#define ROUTE_READ_US 250000ULL
+#define ROUTE_SAMPLE_US 500000ULL
+#define ROUTE_MIN 40                      /* SpeedPlace has the same limits */
+#define ROUTE_MAX 160
+#define ROUTE_WIDTH(h) ((h) * 11 / 10)
+#define ROUTE_TEXT 40
+
+/* Places by window size: the tile's left edge and top, its height. 800x298:
+ * the Audi MOST cockpit (A6/A7 C7.5), where Google's card was measured on a
+ * photo at about x 262 to 585, y 10 to 85; to be confirmed by placing it in
+ * the car once. Any other window: top right until a place is set. */
+struct RoutePlace { int winW, winH, size, left, top; };
+static const RoutePlace kRoutePlaces[] = {
+    { 800, 298, 75, 585, 10 },
+};
+
+/* What the route file says. */
+struct RouteData {
+    bool active;
+    long leftS, destM;
+    int thenType, thenExit, thenAngle, steps;
+    char destText[ROUTE_TEXT], eta[ROUTE_TEXT];
+};
+static RouteData g_route = { false, -1, -1, -1, 0, 0, 0, "", "" };
+static bool g_routeHave = false, g_routeSample = false;
+static uint64_t g_routeReadUs = 0, g_routeSampledUs = 0;
+static unsigned g_routeTeal = 0;          /* RRGGBB read from the card, 0 = none */
+static bool g_routeTealOk = false;
+#define ROUTE_DEFAULT_TEAL 0x1E8E7Eu
+
+/* What the texture was made for. */
+static char g_routeShownKey[256] = "";
+static int g_routeWhere[5] = { -1, -1, -1, -1, -1 };
+static bool g_routeLive = false;
+static int g_routeLiveGap[4] = { -1, -1, -1, -1 };
+static int g_routeLiveSize = 0;
+
+/* ---- text --------------------------------------------------------------- */
+
+/* The next character of UTF-8 text, '?' for a broken one. */
+static unsigned route_utf8(const char** s) {
+    const unsigned char* p = (const unsigned char*)*s;
+    unsigned c = p[0];
+    if (c < 0x80) { *s += 1; return c; }
+    if (c >= 0xC2 && c < 0xE0 && (p[1] & 0xC0) == 0x80) { *s += 2; return ((c & 0x1F) << 6) | (p[1] & 0x3F); }
+    if (c >= 0xE0 && c < 0xF0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+        *s += 3;
+        return ((c & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+    }
+    *s += 1;
+    return '?';
+}
+
+static const RouteGlyph* route_glyph(unsigned cp) {
+    int lo = 0, hi = (int)(sizeof(kRouteGlyphs) / sizeof(kRouteGlyphs[0])) - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (kRouteGlyphs[mid].cp == cp) return &kRouteGlyphs[mid];
+        if (kRouteGlyphs[mid].cp < cp) lo = mid + 1; else hi = mid - 1;
+    }
+    return cp == '?' ? NULL : route_glyph('?');
+}
+
+/* Width in pixels of text at px pixels per em. */
+static float route_text_width(const char* text, float px) {
+    float w = 0.0f;
+    const char* s = text;
+    while (*s) {
+        const RouteGlyph* g = route_glyph(route_utf8(&s));
+        if (g) w += g->adv64 / 64.0f;
+    }
+    return w * px / ROUTE_FONT_SIZE;
+}
+
+/* Coverage of glyph g at its own (unscaled) pixel (gx, gy), bilinear, 0..1. */
+static float route_glyph_at(const RouteGlyph* g, float gx, float gy) {
+    gx -= 0.5f; gy -= 0.5f;
+    int x0 = (int)floorf(gx), y0 = (int)floorf(gy);
+    float fx = gx - x0, fy = gy - y0, v = 0.0f;
+    for (int j = 0; j < 2; ++j) {
+        for (int i = 0; i < 2; ++i) {
+            int x = x0 + i, y = y0 + j;
+            if (x < 0 || y < 0 || x >= g->w || y >= g->h) continue;
+            float wgt = (i ? fx : 1.0f - fx) * (j ? fy : 1.0f - fy);
+            v += wgt * kRouteGlyphData[g->off + (unsigned)y * g->w + x] / 255.0f;
+        }
+    }
+    return v;
+}
+
+/* Puts ink (0..1) into cov (w x h) for text with its baseline at (x, base),
+ * px pixels per em: each target pixel the average of 3x3 samples, which is
+ * enough to scale the 32-pixel glyphs down to the tile's 10 to 30. */
+static void route_text(float* cov, int w, int h, const char* text, float x, float base, float px) {
+    const float k = (float)ROUTE_FONT_SIZE / px;
+    const char* s = text;
+    while (*s) {
+        const RouteGlyph* g = route_glyph(route_utf8(&s));
+        if (!g) continue;
+        if (g->w && g->h) {
+            float left = x + g->x0 / k, top = base + g->y0 / k;
+            int ix0 = (int)floorf(left), iy0 = (int)floorf(top);
+            int ix1 = (int)ceilf(left + g->w / k), iy1 = (int)ceilf(top + g->h / k);
+            for (int y = iy0 < 0 ? 0 : iy0; y < iy1 && y < h; ++y) {
+                for (int xx = ix0 < 0 ? 0 : ix0; xx < ix1 && xx < w; ++xx) {
+                    float sum = 0.0f;
+                    for (int sj = 0; sj < 3; ++sj)
+                        for (int si = 0; si < 3; ++si)
+                            sum += route_glyph_at(g, (xx + (si + 0.5f) / 3.0f - left) * k,
+                                                  (y + (sj + 0.5f) / 3.0f - top) * k);
+                    float& c = cov[(size_t)y * w + xx];
+                    c += sum / 9.0f;
+                    if (c > 1.0f) c = 1.0f;
+                }
+            }
+        }
+        x += g->adv64 / 64.0f / k;
+    }
+}
+
+/* The up arrow, its box centred on (cx, cy) and h high, turned deg degrees
+ * clockwise (90 = right). */
+static void route_arrow(float* cov, int w, int h, float cx, float cy, float ah, float deg) {
+    const RouteGlyph* g = route_glyph(0x2191);
+    if (!g || !g->w || !g->h) return;
+    const float k = g->h / ah;                    /* glyph pixels per target pixel */
+    const float rad = deg * 3.14159265f / 180.0f, cs = cosf(rad), sn = sinf(rad);
+    const float r = ah * 0.75f;
+    for (int y = (int)(cy - r); y <= (int)(cy + r); ++y) {
+        if (y < 0 || y >= h) continue;
+        for (int x = (int)(cx - r); x <= (int)(cx + r); ++x) {
+            if (x < 0 || x >= w) continue;
+            float sum = 0.0f;
+            for (int sj = 0; sj < 3; ++sj) {
+                for (int si = 0; si < 3; ++si) {
+                    float dx = x + (si + 0.5f) / 3.0f - cx, dy = y + (sj + 0.5f) / 3.0f - cy;
+                    /* back into the upright glyph */
+                    float ux = dx * cs + dy * sn, uy = -dx * sn + dy * cs;
+                    sum += route_glyph_at(g, ux * k + g->w / 2.0f, uy * k + g->h / 2.0f);
+                }
+            }
+            float& c = cov[(size_t)y * w + x];
+            c += sum / 9.0f;
+            if (c > 1.0f) c = 1.0f;
+        }
+    }
+}
+
+/* 1.7 NavigationType (nav_translate.c's table) as the arrow's turn, degrees
+ * clockwise from straight on; roundabouts from their exit angle. */
+static float route_turn(int type, int angle) {
+    switch (type) {
+    case 3: case 25: case 27: return -30.0f;     /* keep, fork, merge left */
+    case 4: case 26: case 28: return 30.0f;
+    case 5: case 13: case 21: return -45.0f;     /* slight left, ramps */
+    case 6: case 14: case 22: return 45.0f;
+    case 7: case 15: case 23: case 40: case 47: case 49: return -90.0f;
+    case 8: case 16: case 24: case 41: case 48: case 50: return 90.0f;
+    case 9: case 17: return -135.0f;
+    case 10: case 18: return 135.0f;
+    case 11: case 12: case 19: case 20: return 180.0f;
+    case 32: case 33: case 43: case 44:          /* clockwise roundabouts (left-hand traffic) */
+        return angle > 0 ? (float)(angle - 180) : 0.0f;
+    case 34: case 35: case 45: case 46:          /* counter-clockwise */
+        return angle > 0 ? (float)(180 - angle) : 0.0f;
+    default: return 0.0f;
+    }
+}
+
+static bool route_roundabout(int type) { return (type >= 32 && type <= 35) || (type >= 43 && type <= 46); }
+
+/* ---- the picture -------------------------------------------------------- */
+
+/* Time left as Google writes it. */
+static void route_minutes(long s, char* out, size_t cap) {
+    if (s < 0) { out[0] = '\0'; return; }
+    long m = (s + 30) / 60;
+    if (m < 1) snprintf(out, cap, "<1 min");
+    else if (m < 60) snprintf(out, cap, "%ld min", m);
+    else if (m % 60 == 0) snprintf(out, cap, "%ld h", m / 60);
+    else snprintf(out, cap, "%ld h %ld min", m / 60, m % 60);
+}
+
+/* The distance left: the phone's own text, else from the metres. */
+static void route_distance(const RouteData& d, char* out, size_t cap) {
+    if (d.destText[0]) snprintf(out, cap, "%s", d.destText);
+    else if (d.destM < 0) out[0] = '\0';
+    else if (d.destM < 1000) snprintf(out, cap, "%ld m", d.destM);
+    else if (d.destM < 10000) snprintf(out, cap, "%ld.%ld km", d.destM / 1000, d.destM % 1000 / 100);
+    else snprintf(out, cap, "%ld km", (d.destM + 500) / 1000);
+}
+
+/* Inside a w x h box with the right-hand corners rounded by radius r:
+ * coverage 0..1 at pixel centre (fx, fy). */
+static float route_shape(float fx, float fy, int w, int h, float r) {
+    float cx = -1.0f, cy = -1.0f;
+    if (fx > w - r && fy < r) { cx = w - r; cy = r; }
+    else if (fx > w - r && fy > h - r) { cx = w - r; cy = h - r; }
+    if (cx < 0.0f) return 1.0f;
+    float d = sqrtf((fx - cx) * (fx - cx) + (fy - cy) * (fy - cy)) - r;
+    return badge_clamp01(0.5f - d);
+}
+
+/* Makes the texture: w x h, the "Then" row on teal when there is a next step. */
+static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool withThen,
+                         const char* l1, const char* l2, const char* l3) {
+    unsigned char* px = (unsigned char*)malloc((size_t)w * h * 4);
+    float* ink = (float*)calloc((size_t)w * h, sizeof(float));
+    if (!px || !ink) { free(px); free(ink); return false; }
+    const float r = h * 0.12f;                    /* the card's corner radius, about */
+    const int split = withThen ? (int)(h * 0.34f + 0.5f) : 0;
+    const float pad = w * 0.10f;
+    /* "Then" row: the word and the arrow, centred together. */
+    if (withThen) {
+        float tpx = split * 0.50f, aw = split * 0.78f, gap = split * 0.10f;
+        bool rb = route_roundabout(d.thenType) && d.thenExit > 0;
+        char exitNo[12] = "";
+        if (rb) snprintf(exitNo, sizeof exitNo, "%d", d.thenExit);
+        float ew = rb ? route_text_width(exitNo, tpx * 0.8f) + gap * 0.5f : 0.0f;
+        float tw = route_text_width("Then", tpx);
+        float total = tw + gap + aw + ew;
+        if (total > w - 2 * pad) {
+            float s = (w - 2 * pad) / total;
+            tpx *= s; aw *= s; gap *= s; ew *= s; tw *= s;
+            total = w - 2 * pad;
+        }
+        float x = (w - total) / 2.0f, base = split * 0.5f + tpx * 0.36f;
+        route_text(ink, w, h, "Then", x, base, tpx);
+        route_arrow(ink, w, h, x + tw + gap + aw / 2.0f, split * 0.5f, aw, route_turn(d.thenType, d.thenAngle));
+        if (rb) route_text(ink, w, h, exitNo, x + tw + gap + aw + gap * 0.5f, base, tpx * 0.8f);
+    }
+    /* The strip: up to three lines, left-aligned at the padding (the arrival
+     * can carry a time zone after a border, "18:26 EET"), each one too long
+     * for the column made smaller to fit, never cut. */
+    const char* lines[3] = { l1, l2, l3 };
+    int n = 0;
+    for (int i = 0; i < 3; ++i) if (lines[i][0]) ++n;
+    float area = (float)(h - split), lineH = area / (n > 0 ? n : 1);
+    float lpx = lineH * 0.62f;
+    if (lpx > area * 0.34f) lpx = area * 0.34f;
+    float y = split + (area - lineH * n) / 2.0f;
+    for (int i = 0; i < 3; ++i) {
+        if (!lines[i][0]) continue;
+        float px1 = lpx, tw = route_text_width(lines[i], px1);
+        if (tw > w - 2 * pad) { px1 *= (w - 2 * pad) / tw; tw = w - 2 * pad; }
+        route_text(ink, w, h, lines[i], pad, y + lineH * 0.5f + px1 * 0.36f, px1);
+        y += lineH;
+    }
+    float tr, tg, tb, sr = 0x20 / 255.0f, sg = 0x21 / 255.0f, sb = 0x24 / 255.0f;
+    badge_rgb(teal, &tr, &tg, &tb);
+    for (int yy = 0; yy < h; ++yy) {
+        for (int x = 0; x < w; ++x) {
+            float a = route_shape(x + 0.5f, yy + 0.5f, w, h, r);
+            float br = yy < split ? tr : sr, bg = yy < split ? tg : sg, bb = yy < split ? tb : sb;
+            float k = ink[(size_t)yy * w + x];
+            unsigned char* p = px + ((size_t)yy * w + x) * 4;
+            p[0] = (unsigned char)(badge_clamp01(br + (1.0f - br) * k) * 255.0f + 0.5f);
+            p[1] = (unsigned char)(badge_clamp01(bg + (1.0f - bg) * k) * 255.0f + 0.5f);
+            p[2] = (unsigned char)(badge_clamp01(bb + (1.0f - bb) * k) * 255.0f + 0.5f);
+            p[3] = (unsigned char)(a * 255.0f + 0.5f);
+        }
+    }
+    if (g_routeTex) glDeleteTextures(1, &g_routeTex);
+    g_routeTex = splash_texture(w, h, px);
+    free(px);
+    free(ink);
+    return g_routeTex != 0;
+}
+
+/* ---- inputs ------------------------------------------------------------- */
+
+static void route_read_place() {
+    FILE* f = fopen(ROUTE_PLACE, "r");
+    if (!f) {
+        if (g_routeLive) LOG("route tile: placed by the settings again (%s gone)", ROUTE_PLACE);
+        g_routeLive = false;
+        return;
+    }
+    int g[4], size = 0;
+    int got = fscanf(f, "%d %d %d %d %d", &g[0], &g[1], &g[2], &g[3], &size);
+    fclose(f);
+    if (got != 5) return;
+    if (size != 0 && (size < ROUTE_MIN || size > ROUTE_MAX)) return;
+    for (int i = 0; i < 4; ++i)
+        if (g[i] < -1 || g[i] > 1920) return;
+    if (!g_routeLive) LOG("route tile: placed from the green menu (%s)", ROUTE_PLACE);
+    g_routeLive = true;
+    memcpy(g_routeLiveGap, g, sizeof(g));
+    g_routeLiveSize = size;
+}
+
+/* One read of the route file; false when it is torn (end= does not match seq=). */
+static bool route_parse(RouteData* d) {
+    FILE* f = fopen(ROUTE_STATE, "r");
+    if (!f) return false;
+    char line[256];
+    long seq = -1, end = -2;
+    RouteData r = { false, -1, -1, -1, 0, 0, 0, "", "" };
+    while (fgets(line, sizeof line, f)) {
+        char* eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        char* v = eq + 1;
+        size_t n = strlen(v);
+        while (n > 0 && (v[n - 1] == '\n' || v[n - 1] == '\r')) v[--n] = '\0';
+        if (strcmp(line, "seq") == 0) seq = atol(v);
+        else if (strcmp(line, "end") == 0) end = atol(v);
+        else if (strcmp(line, "active") == 0) r.active = atoi(v) == 1;
+        else if (strcmp(line, "left_s") == 0) r.leftS = atol(v);
+        else if (strcmp(line, "dest_m") == 0) r.destM = atol(v);
+        else if (strcmp(line, "dest_text") == 0) snprintf(r.destText, sizeof r.destText, "%s", v);
+        else if (strcmp(line, "eta") == 0) snprintf(r.eta, sizeof r.eta, "%s", v);
+        else if (strcmp(line, "steps") == 0) r.steps = atoi(v);
+        else if (strcmp(line, "then_type") == 0) r.thenType = atoi(v);
+        else if (strcmp(line, "then_exit") == 0) r.thenExit = atoi(v);
+        else if (strcmp(line, "then_angle") == 0) r.thenAngle = atoi(v);
+    }
+    fclose(f);
+    if (seq < 0 || seq != end) return false;
+    *d = r;
+    return true;
+}
+
+static void route_read(uint64_t nowUs) {
+    if (g_routeReadUs != 0 && nowUs - g_routeReadUs < ROUTE_READ_US) return;
+    g_routeReadUs = nowUs;
+    route_read_place();
+    bool hadSample = g_routeSample;
+    g_routeSample = access(ROUTE_MOVE, F_OK) == 0;   /* the green menu is placing it */
+    if (g_routeSample != hadSample)
+        LOG("route tile: %s", g_routeSample ? "placing from the green menu: sample text when no route"
+                                            : "placing ended");
+    bool had = g_routeHave;
+    g_routeHave = false;
+    struct stat st;
+    if (stat(ROUTE_STATE, &st) != 0) {
+        if (had) LOG("route tile: hidden, %s gone (no route, or a new session)", ROUTE_STATE);
+        return;
+    }
+    long age = (long)(time(NULL) - st.st_mtime);
+    if (age > ROUTE_STALE_S) {
+        if (had) LOG("route tile: hidden, no route data for %ld s", age);
+        return;
+    }
+    RouteData d;
+    if (!route_parse(&d) && !route_parse(&d)) {   /* caught half written: once more */
+        g_routeHave = had;                         /* keep what was shown */
+        return;
+    }
+    if (!d.active) {
+        if (had) LOG("route tile: hidden, the route ended");
+        g_route = d;
+        return;
+    }
+    if (!had || d.thenType != g_route.thenType || strcmp(d.eta, g_route.eta) != 0)
+        LOG("route tile: route data: %ld s left, %s (%ld m), arrival \"%s\", %d steps, then type %d exit %d angle %d",
+            d.leftS, d.destText, d.destM, d.eta, d.steps, d.thenType, d.thenExit, d.thenAngle);
+    g_route = d;
+    g_routeHave = true;
+}
+
+/* The card's colour at (x, y) in window pixels; false if it does not look
+ * like Google's teal card (day or night). */
+static bool route_sample(int winW, int winH, int x, int y, unsigned* rgb) {
+    if (x < 0 || y < 0 || x >= winW || y >= winH) return false;
+    unsigned char p[4] = { 0, 0, 0, 0 };
+    glReadPixels(x, winH - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+    *rgb = ((unsigned)p[0] << 16) | ((unsigned)p[1] << 8) | p[2];
+    int r = p[0], g = p[1], b = p[2];
+    /* teal: green and blue well over red, not too dark */
+    return g - r >= 40 && b - r >= 25 && g + b >= 120;
+}
+
+/* ---- settings ----------------------------------------------------------- */
+
+/* One CLUSTERMAP_ROUTE_TILE* (or CLUSTERMAP_FULL_FRAME) line; false for any other. */
+static bool route_conf_key(const char* key, const char* val) {
+    int v = atoi(val);
+    if (strcmp(key, "CLUSTERMAP_FULL_FRAME") == 0) {
+        g_routeFullFrame = v == 1;
+        return false;                                /* others may read it too */
+    }
+    if (strncmp(key, "CLUSTERMAP_ROUTE_TILE", 21) != 0) return false;
+    if (strcmp(key, "CLUSTERMAP_ROUTE_TILE") == 0) g_routeOn = v == 1;
+    else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_SIZE") == 0) { if (v == 0 || (v >= ROUTE_MIN && v <= ROUTE_MAX)) g_routeSize = v; }
+    else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_LEFT") == 0) { if (v >= -1 && v <= 1920) g_routeLeft = v; }
+    else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_RIGHT") == 0) { if (v >= -1 && v <= 1920) g_routeRight = v; }
+    else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_TOP") == 0) { if (v >= -1 && v <= 1080) g_routeTop = v; }
+    else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_BOTTOM") == 0) { if (v >= -1 && v <= 1080) g_routeBottom = v; }
+    else return false;
+    return true;
+}
+
+/* As badge_conf_reload: the green menu's switches while a phone is connected. */
+static uint64_t g_routeConfAtUs = 0, g_routeConfSig = 0;
+static void route_conf_reload(uint64_t nowUs) {
+    if (g_routeConfAtUs && nowUs - g_routeConfAtUs < BADGE_CONF_US) return;
+    g_routeConfAtUs = nowUs;
+    uint64_t sig = badge_conf_sig();
+    if (g_routeConfSig == 0 || sig == g_routeConfSig) {
+        g_routeConfSig = sig;
+        return;
+    }
+    g_routeConfSig = sig;
+    bool was = g_routeOn;
+    g_routeOn = false; g_routeFullFrame = false; g_routeSize = 0;
+    g_routeLeft = g_routeRight = g_routeTop = g_routeBottom = -1;
+    for (int i = 0; kBadgeConfFiles[i]; ++i) {
+        FILE* f = fopen(kBadgeConfFiles[i], "r");
+        if (!f) continue;
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            char* p = line;
+            while (*p == ' ' || *p == '\t') p++;
+            if (*p == '#') continue;
+            char* eq = strchr(p, '=');
+            if (!eq) continue;
+            *eq = '\0';
+            char* val = eq + 1;
+            while (*val == ' ' || *val == '\t') val++;
+            char* end = val + strlen(val) - 1;
+            while (end >= val && (*end == '\r' || *end == '\n' || *end == ' ' || *end == '\t')) *end-- = '\0';
+            route_conf_key(p, val);
+        }
+        fclose(f);
+    }
+    g_routeShownKey[0] = '\0';
+    g_routeWhere[0] = -1;
+    if (was != g_routeOn || g_routeOn)
+        LOG("route tile: settings read again: %s%s", g_routeOn ? "on" : "off",
+            g_routeFullFrame ? ", full frame (so hidden)" : "");
+}
+
+/* ---- the render loop ---------------------------------------------------- */
+
+/* After the video and the splash, before the swap. */
+static void route_draw(int winW, int winH, uint64_t nowUs) {
+    static int s_why = -1;                       /* why there is no tile, for the log */
+    if (!g_routeOn || g_routeFailed || splash_active()) return;
+    if (g_routeFullFrame) {
+        if (s_why != 1) LOG("route tile: hidden, full frame is on (Google draws the route itself)");
+        s_why = 1;
+        return;
+    }
+    route_read(nowUs);
+
+    /* Where: the knob's place, the settings, the window's built-in place. */
+    int size = winH / 4, left = -1, right = -1, top = -1;
+    for (size_t i = 0; i < sizeof(kRoutePlaces) / sizeof(kRoutePlaces[0]); ++i) {
+        if (kRoutePlaces[i].winW == winW && kRoutePlaces[i].winH == winH) {
+            size = kRoutePlaces[i].size;
+            left = kRoutePlaces[i].left;
+            top = kRoutePlaces[i].top;
+        }
+    }
+    int setSize = g_routeLive ? g_routeLiveSize : g_routeSize;
+    if (setSize > 0) size = setSize;
+    if (size > ROUTE_MAX) size = ROUTE_MAX;
+    if (size > winH / 3) size = winH / 3;
+    if (size < ROUTE_MIN) size = ROUTE_MIN;
+    int width = ROUTE_WIDTH(size);
+    if (width > winW || size > winH) return;
+    int gL = g_routeLeft, gR = g_routeRight, gT = g_routeTop, gB = g_routeBottom;
+    if (g_routeLive) { gL = g_routeLiveGap[0]; gR = g_routeLiveGap[1]; gT = g_routeLiveGap[2]; gB = g_routeLiveGap[3]; }
+    if (gL >= 0) left = gL;
+    else if (gR >= 0) { left = -1; right = gR; }
+    if (left < 0 && right < 0) right = 8;
+    int x = left >= 0 ? left : winW - right - width;
+    int y = gT >= 0 ? gT : gB >= 0 ? winH - gB - size : top >= 0 ? top : 8;
+    if (x > winW - width) x = winW - width;
+    if (x < 0) x = 0;
+    if (y > winH - size) y = winH - size;
+    if (y < 0) y = 0;
+    /* Written even while hidden, so the green menu can place the tile at a standstill. */
+    if (g_routeWhere[0] != winW || g_routeWhere[1] != winH || g_routeWhere[2] != x ||
+        g_routeWhere[3] != y || g_routeWhere[4] != size) {
+        g_routeWhere[0] = winW; g_routeWhere[1] = winH; g_routeWhere[2] = x;
+        g_routeWhere[3] = y; g_routeWhere[4] = size;
+        LOG("route tile: %dx%d px, %d from the left, %d from the right, %d from the top and %d from the "
+            "bottom of a %dx%d window", width, size, x, winW - x - width, y, winH - y - size, winW, winH);
+        FILE* f = fopen(ROUTE_WHERE, "w");   /* written in place: /tmp cannot rename on the units */
+        if (f) {
+            fprintf(f, "%d %d %d %d %d %d 0\n", winW, winH, x, y, width, size);
+            fclose(f);
+        }
+    }
+    bool sample = !g_routeHave && g_routeSample;
+    if (!g_routeHave && !sample) { s_why = 2; return; }
+
+    /* The card's teal, just left of the tile, a quarter down. */
+    if (g_routeSampledUs == 0 || nowUs - g_routeSampledUs >= ROUTE_SAMPLE_US) {
+        g_routeSampledUs = nowUs;
+        unsigned rgb = 0;
+        bool ok = route_sample(winW, winH, x - 6, y + size / 4, &rgb);
+        if (ok != g_routeTealOk)
+            LOG("route tile: %s at %d,%d (#%06X)", ok ? "Google's card found" : "no card under the sample point",
+                x - 6, y + size / 4, rgb);
+        g_routeTealOk = ok;
+        if (ok) {
+            /* steady: a small change (video noise) does not redraw it */
+            int dr = (int)((rgb >> 16) & 255) - (int)((g_routeTeal >> 16) & 255);
+            int dg = (int)((rgb >> 8) & 255) - (int)((g_routeTeal >> 8) & 255);
+            int db = (int)(rgb & 255) - (int)(g_routeTeal & 255);
+            if (g_routeTeal == 0 || dr * dr + dg * dg + db * db > 48)
+                g_routeTeal = rgb;
+        }
+    }
+    if (!sample && !g_routeTealOk) {
+        if (s_why != 3) LOG("route tile: hidden, Google's card is not where the tile joins it");
+        s_why = 3;
+        return;
+    }
+    unsigned teal = g_routeTealOk && g_routeTeal ? g_routeTeal : ROUTE_DEFAULT_TEAL;
+
+    RouteData d = g_route;
+    if (sample) {
+        d.leftS = 27 * 60; d.destM = 21000; d.thenType = 5; d.thenExit = 0; d.thenAngle = 0;
+        snprintf(d.destText, sizeof d.destText, "21 km");
+        snprintf(d.eta, sizeof d.eta, "18:26");
+    }
+    char l1[32], l2[ROUTE_TEXT], l3[ROUTE_TEXT];
+    route_minutes(d.leftS, l1, sizeof l1);
+    route_distance(d, l2, sizeof l2);
+    snprintf(l3, sizeof l3, "%s", d.eta);
+    bool withThen = d.thenType > 0;
+    if (!withThen && !l1[0] && !l2[0] && !l3[0]) { s_why = 4; return; }
+    if (s_why != 0) LOG("route tile: shown%s", sample ? " (sample text, placing)" : "");
+    s_why = 0;
+
+    char key[256];
+    snprintf(key, sizeof key, "%dx%d|%06X|%d|%d/%d/%d|%s|%s|%s", width, size, teal, withThen,
+             d.thenType, d.thenExit, d.thenAngle, l1, l2, l3);
+    if (!g_routeTex || strcmp(key, g_routeShownKey) != 0) {
+        if (!overlay_program() || !route_render(width, size, d, teal, withThen, l1, l2, l3)) {
+            LOGE("route tile: could not be drawn; off");
+            g_routeFailed = true;
+            return;
+        }
+        snprintf(g_routeShownKey, sizeof g_routeShownKey, "%s", key);
+    }
+    float x0 = (float)x, y0 = (float)y;
+    glUseProgram(g_splashProg);
+    glActiveTexture(GL_TEXTURE3);
+    glUniform1i(g_splashTexLoc, 3);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnableVertexAttribArray(g_splashPos);
+    glEnableVertexAttribArray(g_splashUv);
+    splash_quad(x0, y0, x0 + width, y0 + size, winW, winH, g_routeTex, 1, 1, 1, 1);
+    glDisableVertexAttribArray(g_splashPos);
+    glDisableVertexAttribArray(g_splashUv);
+    glDisable(GL_BLEND);
+    glActiveTexture(GL_TEXTURE0);
+}
