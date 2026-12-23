@@ -1,8 +1,8 @@
 #!/bin/sh
 # Green menu switch for the route tile (player/route_tile.h; the route data
 # from the hook, src/nav_route.c): "Then" and the turn after the next, and the
-# time left, distance left and arrival time, joined to Google's turn card,
-# without full frame only. The player reads the switch again within a few
+# time left, distance left and arrival time, joined to Google's turn card, on
+# the Audi A6/A7 C7.5 only for now. The player reads the switch again within a few
 # seconds; the route data needs Android Auto 1.6 or later, so this raises
 # GAL_DUALSCREEN_AAP_MINOR to 7 where it is lower (from the next start) and
 # leaves a mark so OFF puts the old value back. Drawn with OpenGL, so the
@@ -15,13 +15,13 @@ setting()
 {
     sed -n "s/^[ 	]*$1[ 	]*=[ 	]*\([^ 	]*\).*/\1/p" "$CONF" 2>/dev/null | sed -n '1p'
 }
+if ! train_c75 "$TRAIN"; then
+    echo "The route tile is only for the Audi A6/A7 C7.5 for now (this unit: $TRAIN). Nothing changed."
+    exit 0
+fi
 sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar ||
     echo "Note: the knob's jar (ClusterMapSpeed.jar) is not loaded yet, so the tile cannot be placed with the knob. Install (ClusterMap > 2) and reboot."
 sh "$PKG/scripts/menu_switch.sh" CLUSTERMAP_ROUTE_TILE 1 now "Route tile: ON"
-if [ "`setting CLUSTERMAP_FULL_FRAME`" = 1 ]; then
-    echo "Note: full frame is on (CLUSTERMAP_FULL_FRAME=1): Google draws the route under its card itself, so the tile stays hidden and the protocol version is not changed. Turn full frame off to use the tile."
-    exit 0
-fi
 MINOR=`setting GAL_DUALSCREEN_AAP_MINOR`
 case "$MINOR" in
     [6-9])

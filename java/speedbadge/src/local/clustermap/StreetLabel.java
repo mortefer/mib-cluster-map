@@ -22,7 +22,8 @@ import java.lang.reflect.Proxy;
  * CLUSTERMAP_STREET_LABEL=hide puts our own object in front of the car's
  * (a java.lang.reflect.Proxy with all the car's object's interfaces, made
  * from the interface's signatures alone): every call goes on unchanged,
- * except that setCurrentStreet goes out with an empty street. stock (or no
+ * except that setCurrentStreet goes out as BLANK, one space: an empty street
+ * the cockpit draws as "---" (car-tested on K3663). stock (or no
  * line) puts the car's own back. Checked every CHECK_MS, so a switch in the
  * green menu counts within seconds, and a DSI that came back with a new
  * object is wrapped again.
@@ -33,11 +34,13 @@ import java.lang.reflect.Proxy;
  * The log (LOG) is the test's answer: every setCurrentStreet with its street
  * and what went out, the ClusterService's lastCurrentStreet as it changes
  * (what updateCurrentStreet was given), and every wrap and unwrap. If the
- * label stays on the cockpit with every setCurrentStreet sent out empty, the
+ * label stays on the cockpit with every setCurrentStreet sent out blank, the
  * cockpit draws it from somewhere else.
  */
 public final class StreetLabel implements Runnable, InvocationHandler {
     private static final String STATE = "/tmp/clustermap-street.state";
+    /* What goes out instead of the street: "" shows as "---" on the cockpit. */
+    private static final String BLANK = " ";
     private static final String LOG = "/tmp/clustermap-street.log";
     private static final long LOG_MAX = 98304L, CHECK_MS = 2000L, CALLS_LOGGED = 400L;
     private static final String IFC = "org.dsi.ifc.komonavinfo.DSIKOMONavInfo";
@@ -171,10 +174,10 @@ public final class StreetLabel implements Runnable, InvocationHandler {
             }
             if (calls <= CALLS_LOGGED) {
                 log(new StringBuffer(96).append("setCurrentStreet(\"").append(s).append("\") #").append(calls)
-                        .append(hide ? ", sent out empty" : ", passed on").toString());
+                        .append(hide ? ", sent out blank" : ", passed on").toString());
             }
             if (hide) {
-                args = new Object[] {""};
+                args = new Object[] {BLANK};
             }
         } else if ("equals".equals(name) && args != null && args.length == 1) {
             return new Boolean(proxy == args[0]);

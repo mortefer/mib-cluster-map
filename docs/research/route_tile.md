@@ -6,13 +6,25 @@ the #334 touchpad work.
 
 ## What it is for
 
-On the cockpit map, Android Auto shows Google's turn card. With
-`CLUSTERMAP_FULL_FRAME` on, Google has room and draws more under the card:
-a "Then" row with the turn after next, and a dark strip with the time left,
-the distance left and the arrival time ("27 min · 21 km · 18:26"). Without
-full frame (the default on the A6/A7 C7.5 `K3663`), Google draws the card
-alone. The route tile adds the missing part, drawn by our player, in
-Google's own look, as a column joined to the card's right edge.
+On the cockpit map, Android Auto shows Google's turn card. When Google has
+room it draws more under the card: a "Then" row with the turn after next,
+and a dark strip with the time left, the distance left and the arrival time
+("26 min · 21 km · 18:09", K3663 on 2026-11-21 with v1.2.9). On the A6/A7
+C7.5 it mostly draws the card alone. The route tile adds the missing part,
+drawn by our player, in Google's own look, as a column joined to the card's
+right edge.
+
+What decides it (found 2026-12-23, corrects an earlier note here that blamed
+full frame): the room Google is given, not full frame. The K3663 car ran full
+frame in every install, v1.2.9 included, with the same frame, DPI (201 sent)
+and protocol (1.5). Only the owner's `GAL_SECONDARY_INSETS` changed, from
+40,100,127,95 (the ETA strip drawn) to 10,110,127,95 (card alone): in full
+frame the hook takes the 91-line band margin off top and bottom and scales by
+the pixel aspect, so the bottom inset sent went from 14 to 31. A bigger safe
+area brings Google's own strip back (#154: a bigger window), but the card
+grows with it and crowds the cockpit, so the tile is kept: on the A6/A7 C7.5
+only for now (`train_c75` in scripts/lib_unit.sh: the `AU57x` trains and the
+Taiwanese `AUG11` ones), with full frame or without.
 
 A second, separate feature hides the car's own street label at the bottom of
 the cockpit map ("E28/Galvės gatvė"), which the MMI navigation sends in
@@ -57,9 +69,8 @@ Both are off until switched on.
 ### When it shows
 
 - Only during an Android Auto route (route data fresh, see Data).
-- Only without full frame. The player already reads `CLUSTERMAP_FULL_FRAME`
-  (player/opengl_gpu.cc); with full frame on, Google draws all of this
-  itself and the tile stays hidden.
+- Only on the A6/A7 C7.5 for now, with full frame or without: the install
+  turns the line off on any other train and the green menu's switch refuses.
 - Not on CarPlay (no route data from the phone this way).
 - Hidden 10 s after the last route data (the route ended or the phone went).
 
@@ -149,8 +160,8 @@ translates 0x8006/0x8007 into the old turn messages for the car
 - The player reads it four times a second, as the speed state.
 - The tile claims protocol 1.7: switching the tile on raises
   `GAL_DUALSCREEN_AAP_MINOR` to 7 at the next install (a setting you can
-  take back), and only without full frame. With full frame on, the tile is
-  hidden and the install keeps its own value. Risk: the car's own turn
+  take back), on the A6/A7 C7.5 only; elsewhere the install keeps its own
+  value. Risk: the car's own turn
   arrows and HUD then depend on the hook's translation. Step 1 below tests
   exactly that before any drawing.
 
@@ -226,7 +237,9 @@ different navigation.
   object's interfaces in front of the car's `DSIKOMONavInfo`, through
   `DSIKOMOManager.setDSIKOMONavInfo` (the ClusterService's `komoManager`):
   it passes all calls on unchanged, except that `setCurrentStreet` goes out
-  empty. Written from the interface's signatures only (rule 9). Checked
+  blank, one space. First drive (2026-12-23, K3663): every call went out
+  empty and the label showed "---", so an empty street is the cockpit's own
+  placeholder; the filter itself works (one path, setCurrentStreet). Written from the interface's signatures only (rule 9). Checked
   every 2 s: the menu's switch counts within seconds, `stock` puts the car's
   object back, and a DSI that came back with a new object is wrapped again.
   Log: `/tmp/clustermap-street.log` (every `setCurrentStreet`, and the

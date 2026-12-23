@@ -921,14 +921,21 @@ if [ -f "$PRELOAD_WRITE_DIR/hd_step" ]; then
 fi
 # Route tile (CLUSTERMAP_ROUTE_TILE=1, player/route_tile.h): the phone sends
 # the route's time, distance and arrival only from Android Auto 1.6, and the
-# hook reads the 1.7 schema, so without full frame the settings copy claims
-# 1.7 where the owner's line is lower (the card's file is not changed). With
-# full frame Google draws all of it itself: the tile stays hidden and the
-# version as written.
+# hook reads the 1.7 schema, so the settings copy claims 1.7 where the owner's
+# line is lower (the card's file is not changed). Only on the A6/A7 C7.5
+# (train_c75, scripts/lib_unit.sh), with full frame or without: elsewhere the
+# copy's line is turned to 0 and the version stays as written.
 ROUTE_TILE=`sed -n 's/^CLUSTERMAP_ROUTE_TILE=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 if [ "$ROUTE_TILE" = 1 ]; then
-    if [ "$FULL_FRAME" = 1 ]; then
-        echo "Route tile: on, but CLUSTERMAP_FULL_FRAME is on, where Google draws the route itself; the tile stays hidden and the protocol version is not changed."
+    if ! train_c75 "$TRAIN"; then
+        if sed -e 's/^CLUSTERMAP_ROUTE_TILE=1[ 	]*$/CLUSTERMAP_ROUTE_TILE=0/' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
+                > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+           mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
+            echo "Route tile: only on the Audi A6/A7 C7.5 for now, not on $TRAIN; turned off, and the protocol version is not changed."
+        else
+            rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
+            echo "WARNING: could not turn the route tile off on $TRAIN (it is only for the A6/A7 C7.5); the protocol version is not changed." >&2
+        fi
     else
         RT_MINOR=`sed -n 's/^GAL_DUALSCREEN_AAP_MINOR=\([0-9]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
         if [ -n "$AAP_MINOR" ]; then

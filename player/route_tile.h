@@ -1,9 +1,10 @@
 /*
  * Route tile beside Google's turn card (docs/research/route_tile.md).
  *
- * Without full frame Google draws its turn card alone. CLUSTERMAP_ROUTE_TILE=1
- * draws, as a column joined to the card's right edge in the card's own look,
- * what Google draws under it with full frame:
+ * On the Audi A6/A7 C7.5 cockpit Google draws its turn card alone (a bigger
+ * safe area gets the rest from Google itself, at the cost of a bigger card).
+ * CLUSTERMAP_ROUTE_TILE=1 draws, as a column joined to the card's right edge
+ * in the card's own look, what Google draws under it when it has the room:
  *   top, on the card's teal:  "Then" and the turn after the next (only when
  *                             the phone sends a second step);
  *   below, on Google's near-black strip, white, left-aligned:
@@ -16,7 +17,8 @@
  * (key=value lines, end=<seq> last) from every Android Auto 1.6+ route
  * message; the unit claims 1.7 for it (the installer and the green menu's
  * switch). No file, one older than ROUTE_STALE_S, active=0 or nothing to show:
- * no tile. Never with CLUSTERMAP_FULL_FRAME=1, where Google draws all of it.
+ * no tile. With full frame or without; the installer and the green menu let
+ * it on only on the A6/A7 C7.5 for now (train_c75, scripts/lib_unit.sh).
  *
  * The teal is read from the picture itself, at a point inside the card just
  * left of the tile (glReadPixels of one pixel, every ROUTE_SAMPLE_US), so it
@@ -45,7 +47,6 @@
 
 /* g_routeOn (CLUSTERMAP_ROUTE_TILE) is with the decoder's settings in
  * opengl_gpu.cc, which says when the direct decoder leaves no tile. */
-static bool g_routeFullFrame = false;     /* CLUSTERMAP_FULL_FRAME=1: Google draws it */
 static int g_routeSize = 0, g_routeLeft = -1, g_routeRight = -1, g_routeTop = -1, g_routeBottom = -1;
 static GLuint g_routeTex = 0;
 static bool g_routeFailed = false;
@@ -430,13 +431,9 @@ static bool route_sample(int winW, int winH, int x, int y, unsigned* rgb) {
 
 /* ---- settings ----------------------------------------------------------- */
 
-/* One CLUSTERMAP_ROUTE_TILE* (or CLUSTERMAP_FULL_FRAME) line; false for any other. */
+/* One CLUSTERMAP_ROUTE_TILE* line; false for any other. */
 static bool route_conf_key(const char* key, const char* val) {
     int v = atoi(val);
-    if (strcmp(key, "CLUSTERMAP_FULL_FRAME") == 0) {
-        g_routeFullFrame = v == 1;
-        return false;                                /* others may read it too */
-    }
     if (strncmp(key, "CLUSTERMAP_ROUTE_TILE", 21) != 0) return false;
     if (strcmp(key, "CLUSTERMAP_ROUTE_TILE") == 0) g_routeOn = v == 1;
     else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_SIZE") == 0) { if (v == 0 || (v >= ROUTE_MIN && v <= ROUTE_MAX)) g_routeSize = v; }
@@ -460,7 +457,7 @@ static void route_conf_reload(uint64_t nowUs) {
     }
     g_routeConfSig = sig;
     bool was = g_routeOn;
-    g_routeOn = false; g_routeFullFrame = false; g_routeSize = 0;
+    g_routeOn = false; g_routeSize = 0;
     g_routeLeft = g_routeRight = g_routeTop = g_routeBottom = -1;
     for (int i = 0; kBadgeConfFiles[i]; ++i) {
         FILE* f = fopen(kBadgeConfFiles[i], "r");
@@ -484,8 +481,7 @@ static void route_conf_reload(uint64_t nowUs) {
     g_routeShownKey[0] = '\0';
     g_routeWhere[0] = -1;
     if (was != g_routeOn || g_routeOn)
-        LOG("route tile: settings read again: %s%s", g_routeOn ? "on" : "off",
-            g_routeFullFrame ? ", full frame (so hidden)" : "");
+        LOG("route tile: settings read again: %s", g_routeOn ? "on" : "off");
 }
 
 /* ---- the render loop ---------------------------------------------------- */
@@ -494,11 +490,6 @@ static void route_conf_reload(uint64_t nowUs) {
 static void route_draw(int winW, int winH, uint64_t nowUs) {
     static int s_why = -1;                       /* why there is no tile, for the log */
     if (!g_routeOn || g_routeFailed || splash_active()) return;
-    if (g_routeFullFrame) {
-        if (s_why != 1) LOG("route tile: hidden, full frame is on (Google draws the route itself)");
-        s_why = 1;
-        return;
-    }
     route_read(nowUs);
 
     /* Where: the knob's place, the settings, the window's built-in place. */

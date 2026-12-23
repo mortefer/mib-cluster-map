@@ -2601,8 +2601,7 @@ static void load_player_config() {
                 /* 0: no start-up splash (player/splash.h). */
                 g_splashOn = atoi(val) != 0;
             } else if (route_conf_key(key, val)) {
-                /* CLUSTERMAP_ROUTE_TILE*: player/route_tile.h, read again live there
-                 * (it also notes CLUSTERMAP_FULL_FRAME and lets it go on). */
+                /* CLUSTERMAP_ROUTE_TILE*: player/route_tile.h, read again live there. */
             } else if (badge_conf_key(key, val)) {
                 /* CLUSTERMAP_SPEED_BADGE*: player/badge.h, read again live there. */
             } else if (strcmp(key, "CLUSTERMAP_HD_RECOVERY") == 0) {

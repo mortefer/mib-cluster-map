@@ -213,13 +213,15 @@ log's last lines.
 <details>
 <summary><code>CLUSTERMAP_ROUTE_TILE</code>: route tile beside Google's turn card (shipped: off; test)</summary>
 
-Without full frame Google draws its turn card alone. `1` adds a column
-joined to the card's right edge, in the card's look: "Then" and the turn
-after the next on the card's teal (when the phone sends one), and on a dark
-strip the time left, the distance left and the arrival time, as Google draws
-them under the card with full frame. During an Android Auto route only, and
-never with `CLUSTERMAP_FULL_FRAME=1`. The phone sends this data only from
-Android Auto 1.6, so with the tile on and full frame off the unit claims 1.7
+On the Audi A6/A7 C7.5 cockpit Google draws its turn card alone. `1` adds a
+column joined to the card's right edge, in the card's look: "Then" and the
+turn after the next on the card's teal (when the phone sends one), and on a
+dark strip the time left, the distance left and the arrival time, as Google
+draws them under the card when it has room. During an Android Auto route
+only, with full frame or without. Only on the A6/A7 C7.5 for now (the
+`AU57x` trains and the Taiwanese `AUG11` ones): on any other car the install
+turns it off and the green menu's switch refuses. The phone sends this data
+only from Android Auto 1.6, so with the tile on the unit claims 1.7
 (`GAL_DUALSCREEN_AAP_MINOR=7`, from the next start): the install does this
 in its settings copy, and the green menu's switch does it with a mark so OFF
 puts the old value back. 1.7 is a test: the cockpit's own turn arrows and
@@ -243,8 +245,9 @@ status. Every save adds a line to `ClusterMap/run_logs/route_tile_places.txt`.
 <details>
 <summary><code>CLUSTERMAP_STREET_LABEL</code>: the car's street label at the bottom of the map (shipped: <code>stock</code>; test)</summary>
 
-`hide` sends the car's current street ("E28/Galves gatve") out empty to the
-cockpit, so the label at the bottom of the map goes (A6/A7 C7.5 K3663,
+`hide` sends the car's current street ("E28/Galves gatve") out blank, one
+space, to the cockpit (an empty street shows as "---"), so the label at the
+bottom of the map goes (A6/A7 C7.5 K3663,
 P3634, K3341). The street is kept in `/tmp/clustermap-street.state` and every
 call is logged in `/tmp/clustermap-street.log`. Counts within seconds.
 Green menu: `ClusterMapRoute` 11 hides it, 12 puts it back.

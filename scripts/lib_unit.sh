@@ -17,6 +17,16 @@ train_has()
 # train's CarPlay library of <size> bytes was checked against its firmware
 # package (tools/carplay_check.py). Not a "train" line: it does not make the
 # train listed, so the defaults of unlisted trains stay.
+# Whether train $1 is an Audi A6/A7 C7.5 (MIB2 High AU57x, and the
+# Taiwanese AUG11 build of the same car): the trains the route tile is made
+# for (player/route_tile.h), the place and size of whose card it knows.
+train_c75()
+{
+    case "$1" in
+        *_AU57x_*|*_TW_AUG11_*) return 0 ;;
+    esac
+    return 1
+}
 carplay_checked()
 {
     while read -r KEY SUB SIZE REST; do
