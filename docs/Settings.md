@@ -207,6 +207,47 @@ log's last lines.
   tab bar and the sign's box, clear of the speedometer (44 high, centre 155
   from the left, 5 from the top); any other window gets 15% of its height
   in the top-right corner.
+
+</details>
+
+<details>
+<summary><code>CLUSTERMAP_ROUTE_TILE</code>: route tile beside Google's turn card (shipped: off; test)</summary>
+
+Without full frame Google draws its turn card alone. `1` adds a column
+joined to the card's right edge, in the card's look: "Then" and the turn
+after the next on the card's teal (when the phone sends one), and on a dark
+strip the time left, the distance left and the arrival time, as Google draws
+them under the card with full frame. During an Android Auto route only, and
+never with `CLUSTERMAP_FULL_FRAME=1`. The phone sends this data only from
+Android Auto 1.6, so with the tile on and full frame off the unit claims 1.7
+(`GAL_DUALSCREEN_AAP_MINOR=7`, from the next start): the install does this
+in its settings copy, and the green menu's switch does it with a mark so OFF
+puts the old value back. 1.7 is a test: the cockpit's own turn arrows and
+the HUD then depend on the hook's translation of the newer messages, and
+phone calls should be checked. Drawn with OpenGL, as the speed badge, so
+with Audi's hardware decoder it needs `GAL_PLAYER_NVSS_DIRECT=0` (the
+switch sets it). Green menu: `ClusterMapRoute`: 1 on, 2 off, 3-10 place it
+as the speed badge (corners, the knob, the size, back to the built-in
+place; sample text shows while the knob places it with no route), 13 the
+status. Every save adds a line to `ClusterMap/run_logs/route_tile_places.txt`.
+
+- `CLUSTERMAP_ROUTE_TILE_SIZE`: height in pixels of the map's window,
+  40-160 and at most a third of the window, the width 1.1 times that.
+- `CLUSTERMAP_ROUTE_TILE_LEFT`, `_RIGHT`, `_TOP`, `_BOTTOM`: gaps as the
+  speed badge's; -1 = the place's. The 800x298 Audi MOST cockpit (A6/A7
+  C7.5) starts it at 585 from the left, 10 from the top, 75 high, joined to
+  the card as measured on a photo; any other window top right.
+
+</details>
+
+<details>
+<summary><code>CLUSTERMAP_STREET_LABEL</code>: the car's street label at the bottom of the map (shipped: <code>stock</code>; test)</summary>
+
+`hide` sends the car's current street ("E28/Galves gatve") out empty to the
+cockpit, so the label at the bottom of the map goes (A6/A7 C7.5 K3663,
+P3634, K3341). The street is kept in `/tmp/clustermap-street.state` and every
+call is logged in `/tmp/clustermap-street.log`. Counts within seconds.
+Green menu: `ClusterMapRoute` 11 hides it, 12 puts it back.
 - `CLUSTERMAP_SPEED_BADGE_RED`: `1` (shipped) the text turns red over the
   limit, `0` never. Green menu `ClusterMapSpeed` 12 / 13.
 - `CLUSTERMAP_SPEED_BADGE_OVER`: how far over the limit turns it, in the
