@@ -65,6 +65,8 @@ static bool g_routeFailed = false;
  * strip's lines then set closer: 66 high (the card's height on the A6/A7
  * C7.5) draws the text of the first test's 75-high tile, which read well. */
 #define ROUTE_TEXT_H(h) ((h) * 75.0f / 66.0f)
+/* And a little bigger than that (owner, 2026-12-24: hard to read). */
+#define ROUTE_TEXT_SCALE 1.12f
 #define ROUTE_TEXT 40
 
 /* Places by window size: the tile's left edge and top, its height. 800x298:
@@ -276,7 +278,7 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
     const float pad = w * 0.10f;
     /* "Then" row: the word and the arrow, centred together. */
     if (withThen) {
-        float tpx = split * 0.50f, aw = split * 0.78f, gap = split * 0.10f;
+        float tpx = split * 0.50f * ROUTE_TEXT_SCALE, aw = split * 0.78f, gap = split * 0.10f;
         bool rb = route_roundabout(d.thenType) && d.thenExit > 0;
         char exitNo[12] = "";
         if (rb) snprintf(exitNo, sizeof exitNo, "%d", d.thenExit);
@@ -303,7 +305,8 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
     float tarea = th - split;                      /* the text's size, as on the taller tile */
     float lpx = tarea / (n > 0 ? n : 1) * 0.62f;
     if (lpx > tarea * 0.34f) lpx = tarea * 0.34f;
-    if (lpx > lineH * 0.80f) lpx = lineH * 0.80f;  /* never into the next line */
+    lpx *= ROUTE_TEXT_SCALE;
+    if (lpx > lineH * 0.88f) lpx = lineH * 0.88f;  /* never into the next line */
     float y = split + (area - lineH * n) / 2.0f;
     for (int i = 0; i < 3; ++i) {
         if (!lines[i][0]) continue;
