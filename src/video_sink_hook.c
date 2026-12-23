@@ -256,8 +256,9 @@ static void rgd_message(const unsigned char *m, unsigned n)
  * Route data for the player's route tile (src/nav_route.c,
  * player/route_tile.h): every 1.6+ NavigationStatus message, before the
  * translation, rewrites /tmp/clustermap-route.state. On with
- * CLUSTERMAP_ROUTE_TILE=1 (or GAL_NAV_ROUTE_STATE=1, the file without the
- * tile). Deleted at the start of the next Android Auto session and when gal
+ * GAL_NAV_ROUTE_STATE=1: the hook's environment holds only the settings'
+ * GAL_ keys (gal_hook.c), so the tile's own CLUSTERMAP_ROUTE_TILE never
+ * reaches it; the installer and the green menu's switch set both. Deleted at the start of the next Android Auto session and when gal
  * exits. The log is the step 1 test's (docs/research/route_tile.md): what
  * the phone really sends at 1.7, so every change of the route's texts is
  * logged, with the field numbers no schema names.
@@ -271,14 +272,12 @@ static int g_route_wrote;
 static int route_enabled(void)
 {
     if (g_route_enabled < 0) {
-        const char *t = getenv("CLUSTERMAP_ROUTE_TILE");
         const char *v = getenv("GAL_NAV_ROUTE_STATE");
-        g_route_enabled = ((t != NULL && strcmp(t, "1") == 0) ||
-                           (v != NULL && strcmp(v, "1") == 0)) ? 1 : 0;
+        g_route_enabled = (v != NULL && strcmp(v, "1") == 0) ? 1 : 0;
         nav_route_reset(&g_route);
         memset(&g_route_fields, 0, sizeof g_route_fields);
-        gal_hook_logf("event=nav.route enabled=%d path=%s tile=%s aap_minor=%u",
-                      g_route_enabled, NAV_ROUTE_PATH, t != NULL ? t : "unset", gal_hook_aap_minor());
+        gal_hook_logf("event=nav.route enabled=%d path=%s setting=%s aap_minor=%u",
+                      g_route_enabled, NAV_ROUTE_PATH, v != NULL ? v : "unset", gal_hook_aap_minor());
         if (g_route_enabled && gal_hook_aap_minor() < 6u)
             gal_hook_logf("event=nav.route warning=minor_below_6 aap_minor=%u note=the_phone_sends_no_route_data_below_1.6",
                           gal_hook_aap_minor());

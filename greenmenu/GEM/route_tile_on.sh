@@ -22,6 +22,10 @@ fi
 sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar ||
     echo "Note: the knob's jar (ClusterMapSpeed.jar) is not loaded yet, so the tile cannot be placed with the knob. Install (ClusterMap > 2) and reboot."
 sh "$PKG/scripts/menu_switch.sh" CLUSTERMAP_ROUTE_TILE 1 now "Route tile: ON"
+# The hook sees only GAL_ settings: this one makes it write the route file.
+if [ "`setting GAL_NAV_ROUTE_STATE`" != 1 ]; then
+    sh "$PKG/scripts/menu_switch.sh" GAL_NAV_ROUTE_STATE 1 reboot "Route data for the tile from the hook"
+fi
 MINOR=`setting GAL_DUALSCREEN_AAP_MINOR`
 case "$MINOR" in
     [6-9])

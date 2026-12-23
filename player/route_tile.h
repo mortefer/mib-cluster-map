@@ -60,16 +60,21 @@ static bool g_routeFailed = false;
 #define ROUTE_SAMPLE_US 500000ULL
 #define ROUTE_MIN 40                      /* SpeedPlace has the same limits */
 #define ROUTE_MAX 160
-#define ROUTE_WIDTH(h) ((h) * 11 / 10)
+#define ROUTE_WIDTH(h) ((h) * 5 / 4)
+/* The text and the arrow are sized as on a tile ROUTE_TEXT_H(h) high, the
+ * strip's lines then set closer: 66 high (the card's height on the A6/A7
+ * C7.5) draws the text of the first test's 75-high tile, which read well. */
+#define ROUTE_TEXT_H(h) ((h) * 75.0f / 66.0f)
 #define ROUTE_TEXT 40
 
 /* Places by window size: the tile's left edge and top, its height. 800x298:
  * the Audi MOST cockpit (A6/A7 C7.5), where Google's card was measured on a
- * photo at about x 262 to 585, y 10 to 85; to be confirmed by placing it in
- * the car once. Any other window: top right until a place is set. */
+ * photo at about x 262 to 585, y 10 to 85; in the car (2026-12-24, full
+ * frame) the card's right end is about 66 high. Any other window: top right
+ * until a place is set. */
 struct RoutePlace { int winW, winH, size, left, top; };
 static const RoutePlace kRoutePlaces[] = {
-    { 800, 298, 75, 585, 10 },
+    { 800, 298, 66, 585, 10 },
 };
 
 /* What the route file says. */
@@ -266,7 +271,8 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
     float* ink = (float*)calloc((size_t)w * h, sizeof(float));
     if (!px || !ink) { free(px); free(ink); return false; }
     const float r = h * 0.12f;                    /* the card's corner radius, about */
-    const int split = withThen ? (int)(h * 0.34f + 0.5f) : 0;
+    const float th = ROUTE_TEXT_H(h);              /* what the text is sized for */
+    const int split = withThen ? (int)(th * 0.34f + 0.5f) : 0;
     const float pad = w * 0.10f;
     /* "Then" row: the word and the arrow, centred together. */
     if (withThen) {
@@ -294,8 +300,10 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
     int n = 0;
     for (int i = 0; i < 3; ++i) if (lines[i][0]) ++n;
     float area = (float)(h - split), lineH = area / (n > 0 ? n : 1);
-    float lpx = lineH * 0.62f;
-    if (lpx > area * 0.34f) lpx = area * 0.34f;
+    float tarea = th - split;                      /* the text's size, as on the taller tile */
+    float lpx = tarea / (n > 0 ? n : 1) * 0.62f;
+    if (lpx > tarea * 0.34f) lpx = tarea * 0.34f;
+    if (lpx > lineH * 0.80f) lpx = lineH * 0.80f;  /* never into the next line */
     float y = split + (area - lineH * n) / 2.0f;
     for (int i = 0; i < 3; ++i) {
         if (!lines[i][0]) continue;
@@ -533,7 +541,11 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
         }
     }
     bool sample = !g_routeHave && g_routeSample;
-    if (!g_routeHave && !sample) { s_why = 2; return; }
+    if (!g_routeHave && !sample) {
+        if (s_why != 2) LOG("route tile: hidden, no route data (%s missing, old or no route; the hook writes it with GAL_NAV_ROUTE_STATE=1)", ROUTE_STATE);
+        s_why = 2;
+        return;
+    }
 
     /* The card's teal, just left of the tile, a quarter down. */
     if (g_routeSampledUs == 0 || nowUs - g_routeSampledUs >= ROUTE_SAMPLE_US) {

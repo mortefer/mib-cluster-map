@@ -69,6 +69,9 @@ Both are off until switched on.
 ### When it shows
 
 - Only during an Android Auto route (route data fresh, see Data).
+- The hook takes only `GAL_` settings into its environment, so the route
+  file is switched by `GAL_NAV_ROUTE_STATE=1`, which the install and the
+  menu's ON set with the tile (the first drive had the tile on and no file).
 - Only on the A6/A7 C7.5 for now, with full frame or without: the install
   turns the line off on any other train and the green menu's switch refuses.
 - Not on CarPlay (no route data from the phone this way).
@@ -239,7 +242,12 @@ different navigation.
   it passes all calls on unchanged, except that `setCurrentStreet` goes out
   blank, one space. First drive (2026-12-23, K3663): every call went out
   empty and the label showed "---", so an empty street is the cockpit's own
-  placeholder; the filter itself works (one path, setCurrentStreet). Written from the interface's signatures only (rule 9). Checked
+  placeholder; the filter itself works (one path, setCurrentStreet). Second
+  drive: one space leaves an empty frame. DSIKOMONavInfo has no switch for
+  the frame; the car sends either setCurrentStreet or, near a turn,
+  setTurnToStreet (ClusterService.setKombiStreetInformation), and there are
+  setRgSelect (RGI, KDK, compass, map) and setCapabilities. The filter now
+  logs all of them as they change, to find what hides the frame. Written from the interface's signatures only (rule 9). Checked
   every 2 s: the menu's switch counts within seconds, `stock` puts the car's
   object back, and a DSI that came back with a new object is wrapped again.
   Log: `/tmp/clustermap-street.log` (every `setCurrentStreet`, and the

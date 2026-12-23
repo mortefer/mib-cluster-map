@@ -8,6 +8,9 @@ CONF=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
 MINOR_MARK="$PKG/GEM/route_tile_minor.mark"
 DIRECT_MARK="$PKG/GEM/route_tile_direct.mark"
 sh "$PKG/scripts/menu_switch.sh" CLUSTERMAP_ROUTE_TILE 0 now "Route tile: OFF"
+if grep -q '^[ 	]*GAL_NAV_ROUTE_STATE[ 	]*=[ 	]*1' "$CONF" 2>/dev/null; then
+    sh "$PKG/scripts/menu_switch.sh" GAL_NAV_ROUTE_STATE 0 reboot "Route data for the tile: off"
+fi
 if [ -f "$MINOR_MARK" ]; then
     OLD=`sed -n '1p' "$MINOR_MARK" 2>/dev/null`
     case "$OLD" in [2-5]) ;; *) OLD=5 ;; esac

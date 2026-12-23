@@ -951,6 +951,20 @@ if [ "$ROUTE_TILE" = 1 ]; then
             rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
             echo "WARNING: could not set Android Auto 1.7 for the route tile; the tile gets no route data." >&2
         fi
+        # The hook takes only GAL_ keys from the settings, so it cannot see
+        # CLUSTERMAP_ROUTE_TILE: GAL_NAV_ROUTE_STATE=1 makes it write the
+        # route file the tile reads.
+        if grep -q '^GAL_NAV_ROUTE_STATE=1[ 	]*$' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null; then
+            :
+        elif sed -e '/^[ 	]*GAL_NAV_ROUTE_STATE[ 	]*=/d' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
+                > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+             echo "GAL_NAV_ROUTE_STATE=1" >> "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+             mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
+            echo "Route tile: the hook writes the route file (GAL_NAV_ROUTE_STATE=1)."
+        else
+            rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
+            echo "WARNING: could not set GAL_NAV_ROUTE_STATE=1 for the route tile; the tile gets no route data." >&2
+        fi
     fi
 fi
 if [ "$HD1080_AUTO" = 1 ] && [ "$FRAME_MODE" = 1080p ]; then

@@ -7,6 +7,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Hashtable;
 
 /**
  * mib-cluster-map: the car's street label at the bottom of the cockpit map
@@ -33,7 +34,10 @@ import java.lang.reflect.Proxy;
  *
  * The log (LOG) is the test's answer: every setCurrentStreet with its street
  * and what went out, the ClusterService's lastCurrentStreet as it changes
- * (what updateCurrentStreet was given), and every wrap and unwrap. If the
+ * (what updateCurrentStreet was given), every other call to the cockpit as
+ * its values change (setTurnToStreet, setRgSelect, setCapabilities...: the
+ * blank label keeps its frame, which has no switch of its own), and every
+ * wrap and unwrap. If the
  * label stays on the cockpit with every setCurrentStreet sent out blank, the
  * cockpit draws it from somewhere else.
  */
@@ -52,6 +56,11 @@ public final class StreetLabel implements Runnable, InvocationHandler {
     private final Object real;
     private volatile boolean hide = true;
     private long calls;
+    /* Every other call to the cockpit, logged when its values change, at most
+     * OTHER_EACH per method: what the car sends while the label's frame shows
+     * (the frame has no switch of its own in the interface). */
+    private static final int OTHER_EACH = 40;
+    private final Hashtable otherLast = new Hashtable(), otherCount = new Hashtable();
     private String street = "";
 
     private StreetLabel(Object real) {
@@ -185,11 +194,45 @@ public final class StreetLabel implements Runnable, InvocationHandler {
             return new Integer(System.identityHashCode(proxy));
         } else if ("toString".equals(name) && (args == null || args.length == 0)) {
             return SpeedBadge.cat("StreetLabel:", real);
+        } else {
+            other(name, args);
         }
         try {
             return method.invoke(real, args);
         } catch (InvocationTargetException e) {
             throw e.getTargetException();
+        }
+    }
+
+    private void other(String name, Object[] args) {
+        try {
+            StringBuffer b = new StringBuffer(96).append(name).append('(');
+            for (int i = 0; args != null && i < args.length; i++) {
+                if (i > 0) b.append(", ");
+                Object a = args[i];
+                if (a instanceof String) {
+                    b.append('"').append(a).append('"');
+                } else if (a instanceof boolean[]) {
+                    boolean[] z = (boolean[]) a;
+                    b.append('[');
+                    for (int k = 0; k < z.length; k++) b.append(k > 0 ? "," : "").append(z[k] ? '1' : '0');
+                    b.append(']');
+                } else {
+                    b.append(a);
+                }
+            }
+            String text = b.append(')').toString();
+            synchronized (otherLast) {
+                if (text.equals(otherLast.get(name))) return;
+                otherLast.put(name, text);
+                Integer n = (Integer) otherCount.get(name);
+                int c = n == null ? 1 : n.intValue() + 1;
+                otherCount.put(name, new Integer(c));
+                if (c > OTHER_EACH) return;
+                log(c == OTHER_EACH ? SpeedBadge.cat(text, " (last one logged)") : text);
+            }
+        } catch (Throwable t) {
+            // the log never stops a call
         }
     }
 
