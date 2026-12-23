@@ -234,7 +234,8 @@ place; sample text shows while the knob places it with no route), 13 the
 status. Every save adds a line to `ClusterMap/run_logs/route_tile_places.txt`.
 
 - `CLUSTERMAP_ROUTE_TILE_SIZE`: height in pixels of the map's window,
-  40-160 and at most a third of the window, the width 1.25 times that.
+  40-160 and at most a third of the window, the width about 1.6 times that
+  (104 x 66 on the A6/A7 C7.5).
 - `CLUSTERMAP_ROUTE_TILE_LEFT`, `_RIGHT`, `_TOP`, `_BOTTOM`: gaps as the
   speed badge's; -1 = the place's. The 800x298 Audi MOST cockpit (A6/A7
   C7.5) starts it at 585 from the left, 10 from the top, 66 high, joined to

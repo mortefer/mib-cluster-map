@@ -37,16 +37,26 @@ Both are off until switched on.
 
 ### Look
 
+As built (2026-12-24, the owner's reference mock-up): 104 x 66 on the A6/A7
+C7.5, joined to the card's right edge, only the outer corners rounded.
+
 ```
- ┌──────────────────────────────┬───────────┐
- │  ↰  5.9 km                   │  Then ↖   │  teal: the card's own colour
- │     Veisiejų g.              ├───────────┤
- │                              │  27 min   │  dark strip: minutes in the
- │                              │  21 km    │  traffic colour, the rest
- │                              │  18:26    │  white
- └──────────────────────────────┴───────────┘
+ ┌──────────────────────────────┬──────────────┐
+ │  ↰  5.9 km                   │ THEN       ↰ │  teal header, a third high:
+ │     Veisiejų g.              ├──────────────┤  "THEN" left, icon right
+ │                              │     27m      │  time left, big
+ │                              │ 21km · 18:26 │  distance · arrival
+ └──────────────────────────────┴──────────────┘
        Google's card (theirs)        ours
 ```
+
+- Numbers in Roboto Condensed Bold, white; units ("m", "h", "km", a time
+  zone, "PM") 62% of that and in Google's grey #9AA0A6; time left as
+  "27m", "1h05m", "2h", "<1m". Each line centred, shrunk to fit if needed.
+- No next step: no header, the two lines in the middle of the tile.
+- Day look: the teal is read from the picture, so it follows Google's
+  colours; the strip is near-black in both until the day card's colours
+  are known (the player logs the colour under its sample point).
 
 - One column, flush against the card's right edge, the card's height. Only
   the outer corners are rounded (the card's radius), so card and column

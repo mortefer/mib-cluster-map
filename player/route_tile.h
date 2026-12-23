@@ -61,13 +61,7 @@ static bool g_routeFailed = false;
 #define ROUTE_SAMPLE_US 500000ULL
 #define ROUTE_MIN 40                      /* SpeedPlace has the same limits */
 #define ROUTE_MAX 160
-#define ROUTE_WIDTH(h) ((h) * 5 / 4)
-/* The text and the arrow are sized as on a tile ROUTE_TEXT_H(h) high, the
- * strip's lines then set closer: 66 high (the card's height on the A6/A7
- * C7.5) draws the text of the first test's 75-high tile, which read well. */
-#define ROUTE_TEXT_H(h) ((h) * 75.0f / 66.0f)
-/* And a little bigger than that (owner, 2026-12-24: hard to read). */
-#define ROUTE_TEXT_SCALE 1.12f
+#define ROUTE_WIDTH(h) (((h) * 104 + 33) / 66)  /* 104 x 66 on the A6/A7 C7.5 */
 #define ROUTE_TEXT 40
 
 /* Places by window size: the tile's left edge and top, its height. 800x298:
@@ -93,6 +87,7 @@ static uint64_t g_routeReadUs = 0, g_routeSampledUs = 0;
 static unsigned g_routeTeal = 0;          /* RRGGBB read from the card, 0 = none */
 static bool g_routeTealOk = false;
 #define ROUTE_DEFAULT_TEAL 0x1E8E7Eu
+#define ROUTE_COLOUR_LOGS 300
 
 /* What the texture was made for. */
 static char g_routeShownKey[256] = "";
@@ -127,12 +122,25 @@ static const RouteGlyph* route_glyph(unsigned cp) {
     return cp == '?' ? NULL : route_glyph('?');
 }
 
+/* Roboto Condensed Bold (numbers, units, "THEN"); Roboto Medium for a
+ * character it lacks. */
+static const RouteGlyph* route_bold_glyph(unsigned cp) {
+    int lo = 0, hi = (int)(sizeof(kRouteBold) / sizeof(kRouteBold[0])) - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        if (kRouteBold[mid].cp == cp) return &kRouteBold[mid];
+        if (kRouteBold[mid].cp < cp) lo = mid + 1; else hi = mid - 1;
+    }
+    return route_glyph(cp);
+}
+
 /* Width in pixels of text at px pixels per em. */
-static float route_text_width(const char* text, float px) {
+static float route_text_width(const char* text, float px, bool bold = false) {
     float w = 0.0f;
     const char* s = text;
     while (*s) {
-        const RouteGlyph* g = route_glyph(route_utf8(&s));
+        unsigned cp = route_utf8(&s);
+        const RouteGlyph* g = bold ? route_bold_glyph(cp) : route_glyph(cp);
         if (g) w += g->adv64 / 64.0f;
     }
     return w * px / ROUTE_FONT_SIZE;
@@ -157,11 +165,13 @@ static float route_glyph_at(const RouteGlyph* g, float gx, float gy) {
 /* Puts ink (0..1) into cov (w x h) for text with its baseline at (x, base),
  * px pixels per em: each target pixel the average of 3x3 samples, which is
  * enough to scale the 32-pixel glyphs down to the tile's 10 to 30. */
-static void route_text(float* cov, int w, int h, const char* text, float x, float base, float px) {
+static void route_text(float* cov, int w, int h, const char* text, float x, float base, float px,
+                       bool bold = false) {
     const float k = (float)ROUTE_FONT_SIZE / px;
     const char* s = text;
     while (*s) {
-        const RouteGlyph* g = route_glyph(route_utf8(&s));
+        unsigned cp = route_utf8(&s);
+        const RouteGlyph* g = bold ? route_bold_glyph(cp) : route_glyph(cp);
         if (!g) continue;
         if (g->w && g->h) {
             float left = x + g->x0 / k, top = base + g->y0 / k;
@@ -290,14 +300,69 @@ static unsigned route_icon_for(int type, int angle) {
 
 /* ---- the picture -------------------------------------------------------- */
 
-/* Time left as Google writes it. */
+/* Time left, short: "27m", "1h05m", "2h", "<1m" (the units drawn small). */
 static void route_minutes(long s, char* out, size_t cap) {
     if (s < 0) { out[0] = '\0'; return; }
     long m = (s + 30) / 60;
-    if (m < 1) snprintf(out, cap, "<1 min");
-    else if (m < 60) snprintf(out, cap, "%ld min", m);
-    else if (m % 60 == 0) snprintf(out, cap, "%ld h", m / 60);
-    else snprintf(out, cap, "%ld h %ld min", m / 60, m % 60);
+    if (m < 1) snprintf(out, cap, "<1m");
+    else if (m < 60) snprintf(out, cap, "%ldm", m);
+    else if (m % 60 == 0) snprintf(out, cap, "%ldh", m / 60);
+    else snprintf(out, cap, "%ldh%02ldm", m / 60, m % 60);
+}
+
+/* One line as numbers and units: runs of digits (and : . , < + -) big and
+ * white, letters (units, "EET", "PM") ROUTE_UNIT of that and grey, a space
+ * between a number and its unit dropped ("21 km" -> 21km), a middle dot a
+ * grey separator with room around it. Draws into ink and dim when they are
+ * given; returns the width at px. */
+#define ROUTE_UNIT 0.62f
+static float route_rich(float* ink, float* dim, int w, int h, const char* text, float x, float base,
+                        float px) {
+    const float x0 = x;
+    const char* s = text;
+    int prev = 0;                                 /* 0 none, 1 number, 2 unit, 3 dot */
+    while (*s) {
+        const char* p = s;
+        unsigned cp = route_utf8(&p);
+        int kind = cp == ' ' ? 4 : cp == 0xB7 ? 3
+                 : ((cp >= '0' && cp <= '9') || cp == ':' || cp == '.' || cp == ',' || cp == '<' || cp == '+' || cp == '-') ? 1 : 2;
+        if (kind == 4) {                          /* a space: dropped before a unit */
+            const char* q = p;
+            while (*q == ' ') ++q;
+            const char* r = q;
+            unsigned nx = *q ? route_utf8(&r) : 0;
+            bool unitNext = nx && nx != 0xB7 && !((nx >= '0' && nx <= '9') || nx == ':');
+            if (!(prev == 1 && unitNext) && prev != 3 && !(nx == 0xB7)) x += px * 0.22f;
+            s = q;
+            continue;
+        }
+        char run[64];
+        size_t n = 0;
+        const char* e = s;
+        while (*e) {                              /* the run of one kind */
+            const char* q = e;
+            unsigned c = route_utf8(&q);
+            int k = c == ' ' ? 4 : c == 0xB7 ? 3
+                  : ((c >= '0' && c <= '9') || c == ':' || c == '.' || c == ',' || c == '<' || c == '+' || c == '-') ? 1 : 2;
+            if (k != kind || (size_t)(q - e) + n >= sizeof run) break;
+            memcpy(run + n, e, (size_t)(q - e));
+            n += (size_t)(q - e);
+            e = q;
+            if (kind == 3) break;
+        }
+        run[n] = '\0';
+        s = e;
+        float rp = kind == 1 ? px : px * ROUTE_UNIT;
+        if (kind == 3) x += px * 0.18f;
+        if (kind == 2 && prev == 1) x += px * 0.03f;
+        if (kind == 1 && prev == 2) x += px * 0.06f;
+        float* into = kind == 1 ? ink : dim;
+        if (into) route_text(into, w, h, run, x, base, rp, true);
+        x += route_text_width(run, rp, true);
+        if (kind == 3) x += px * 0.18f;
+        prev = kind;
+    }
+    return x - x0;
 }
 
 /* The distance left: the phone's own text, else from the metres. */
@@ -320,65 +385,66 @@ static float route_shape(float fx, float fy, int w, int h, float r) {
     return badge_clamp01(0.5f - d);
 }
 
-/* Makes the texture: w x h, the "Then" row on teal when there is a next step. */
+/* Makes the texture: w x h. With a next step, a header on teal ROUTE_HEAD of
+ * the height: "THEN" on the left, the turn icon on the right (a roundabout's
+ * exit number before it). Below, on Google's near-black strip, two centred
+ * lines: the time left big ("27m", "1h05m"), then the distance and the
+ * arrival ("21km \u00b7 18:26"), numbers white in Roboto Condensed Bold,
+ * units smaller and grey. A line too wide for the tile shrinks to fit.
+ * Without a next step, no header: the same two lines centred in the tile. */
+#define ROUTE_HEAD (1.0f / 3.0f)
 static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool withThen,
                          const char* l1, const char* l2, const char* l3) {
     unsigned char* px = (unsigned char*)malloc((size_t)w * h * 4);
     float* ink = (float*)calloc((size_t)w * h, sizeof(float));
-    if (!px || !ink) { free(px); free(ink); return false; }
+    float* dim = (float*)calloc((size_t)w * h, sizeof(float));
+    if (!px || !ink || !dim) { free(px); free(ink); free(dim); return false; }
     const float r = h * 0.12f;                    /* the card's corner radius, about */
-    const float th = ROUTE_TEXT_H(h);              /* what the text is sized for */
-    const int split = withThen ? (int)(th * 0.34f + 0.5f) : 0;
-    const float pad = w * 0.10f;
-    /* "Then" row: the word and the arrow, centred together. */
+    const float head = h * ROUTE_HEAD;            /* the header's height, with or without it */
+    const int split = withThen ? (int)(head + 0.5f) : 0;
+    const float pad = h * 0.12f;
     if (withThen) {
+        float tpx = head * 0.66f;                 /* "THEN" */
+        route_text(ink, w, h, "THEN", pad, head * 0.5f + tpx * 0.355f, tpx, true);
+        float es = head * 0.86f, cx = w - pad * 0.8f - es / 2.0f;
         unsigned icon = route_icon_for(d.thenType, d.thenAngle);
-        float tpx = split * 0.50f * ROUTE_TEXT_SCALE, gap = split * 0.10f;
-        float aw = icon ? split * 0.92f : split * 0.78f;  /* the icon's em, or the arrow's height */
-        bool rb = route_roundabout(d.thenType) && d.thenExit > 0;
-        char exitNo[12] = "";
-        if (rb) snprintf(exitNo, sizeof exitNo, "%d", d.thenExit);
-        float ew = rb ? route_text_width(exitNo, tpx * 0.8f) + gap * 0.5f : 0.0f;
-        float tw = route_text_width("Then", tpx);
-        float total = tw + gap + aw + ew;
-        if (total > w - 2 * pad) {
-            float s = (w - 2 * pad) / total;
-            tpx *= s; aw *= s; gap *= s; ew *= s; tw *= s;
-            total = w - 2 * pad;
+        if (!icon || !route_icon(ink, w, h, cx, head * 0.5f, es, icon))
+            route_arrow(ink, w, h, cx, head * 0.5f, es * 0.85f, route_turn(d.thenType, d.thenAngle));
+        if (route_roundabout(d.thenType) && d.thenExit > 0) {
+            char exitNo[12];
+            snprintf(exitNo, sizeof exitNo, "%d", d.thenExit);
+            float npx = head * 0.56f;
+            route_text(ink, w, h, exitNo, cx - es / 2.0f - route_text_width(exitNo, npx, true) - pad * 0.2f,
+                       head * 0.5f + npx * 0.355f, npx, true);
         }
-        float x = (w - total) / 2.0f, base = split * 0.5f + tpx * 0.36f;
-        route_text(ink, w, h, "Then", x, base, tpx);
-        if (!icon || !route_icon(ink, w, h, x + tw + gap + aw / 2.0f, split * 0.5f, aw, icon))
-            route_arrow(ink, w, h, x + tw + gap + aw / 2.0f, split * 0.5f, split * 0.78f, route_turn(d.thenType, d.thenAngle));
-        if (rb) route_text(ink, w, h, exitNo, x + tw + gap + aw + gap * 0.5f, base, tpx * 0.8f);
     }
-    /* The strip: up to three lines, left-aligned at the padding (the arrival
-     * can carry a time zone after a border, "18:26 EET"), each one too long
-     * for the column made smaller to fit, never cut. */
-    const char* lines[3] = { l1, l2, l3 };
-    int n = 0;
-    for (int i = 0; i < 3; ++i) if (lines[i][0]) ++n;
-    float area = (float)(h - split), lineH = area / (n > 0 ? n : 1);
-    float tarea = th - split;                      /* the text's size, as on the taller tile */
-    float lpx = tarea / (n > 0 ? n : 1) * 0.62f;
-    if (lpx > tarea * 0.34f) lpx = tarea * 0.34f;
-    lpx *= ROUTE_TEXT_SCALE;
-    if (lpx > lineH * 0.88f) lpx = lineH * 0.88f;  /* never into the next line */
-    float y = split + (area - lineH * n) / 2.0f;
-    for (int i = 0; i < 3; ++i) {
-        if (!lines[i][0]) continue;
-        float px1 = lpx, tw = route_text_width(lines[i], px1);
-        if (tw > w - 2 * pad) { px1 *= (w - 2 * pad) / tw; tw = w - 2 * pad; }
-        route_text(ink, w, h, lines[i], pad, y + lineH * 0.5f + px1 * 0.36f, px1);
-        y += lineH;
+    /* The two lines, placed as in a body below a header, moved to the middle
+     * of the tile when there is none. */
+    char line2[2 * ROUTE_TEXT + 8];
+    snprintf(line2, sizeof line2, "%s%s%s", l2, l2[0] && l3[0] ? " \xc2\xb7 " : "", l3);
+    const float body = h - head, top = withThen ? (float)split : (h - body) / 2.0f;
+    const float maxW = w - 2.0f * pad * 0.6f;
+    struct { const char* t; float px, base; } lines[2] = {
+        { l1, body * 0.50f, top + body * 0.53f },
+        { line2, body * 0.34f, top + body * 0.90f },
+    };
+    if (!l1[0]) { lines[1].px = body * 0.42f; lines[1].base = top + body * 0.70f; }
+    if (!line2[0]) { lines[0].base = top + body * 0.70f; }
+    for (int i = 0; i < 2; ++i) {
+        if (!lines[i].t[0]) continue;
+        float lp = lines[i].px, lw = route_rich(NULL, NULL, w, h, lines[i].t, 0.0f, 0.0f, lp);
+        if (lw > maxW) { lp *= maxW / lw; lw = maxW; }
+        route_rich(ink, dim, w, h, lines[i].t, (w - lw) / 2.0f, lines[i].base, lp);
     }
     float tr, tg, tb, sr = 0x20 / 255.0f, sg = 0x21 / 255.0f, sb = 0x24 / 255.0f;
+    const float gr = 0x9A / 255.0f, gg = 0xA0 / 255.0f, gb = 0xA6 / 255.0f;   /* units: Google's grey */
     badge_rgb(teal, &tr, &tg, &tb);
     for (int yy = 0; yy < h; ++yy) {
         for (int x = 0; x < w; ++x) {
             float a = route_shape(x + 0.5f, yy + 0.5f, w, h, r);
             float br = yy < split ? tr : sr, bg = yy < split ? tg : sg, bb = yy < split ? tb : sb;
-            float k = ink[(size_t)yy * w + x];
+            float q = dim[(size_t)yy * w + x], k = ink[(size_t)yy * w + x];
+            br += (gr - br) * q; bg += (gg - bg) * q; bb += (gb - bb) * q;
             unsigned char* p = px + ((size_t)yy * w + x) * 4;
             p[0] = (unsigned char)(badge_clamp01(br + (1.0f - br) * k) * 255.0f + 0.5f);
             p[1] = (unsigned char)(badge_clamp01(bg + (1.0f - bg) * k) * 255.0f + 0.5f);
@@ -390,6 +456,7 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
     g_routeTex = splash_texture(w, h, px);
     free(px);
     free(ink);
+    free(dim);
     return g_routeTex != 0;
 }
 
@@ -615,6 +682,18 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
         if (ok != g_routeTealOk)
             LOG("route tile: %s at %d,%d (#%06X)", ok ? "Google's card found" : "no card under the sample point",
                 x - 6, y + size / 4, rgb);
+        /* The colour under the point as it changes, for Google's day and
+         * night looks (the day card's colour is not known yet): at most
+         * every 10 s, ROUTE_COLOUR_LOGS lines in all. */
+        static unsigned s_logRgb = 0xFFFFFFFFu;
+        static uint64_t s_logUs = 0;
+        static int s_logs = 0;
+        if (s_logs < ROUTE_COLOUR_LOGS && rgb != s_logRgb && (s_logUs == 0 || nowUs - s_logUs >= 10000000ULL)) {
+            LOG("route tile: colour at %d,%d #%06X (%s)", x - 6, y + size / 4, rgb, ok ? "card" : "not the card");
+            s_logRgb = rgb;
+            s_logUs = nowUs;
+            ++s_logs;
+        }
         g_routeTealOk = ok;
         if (ok) {
             /* steady: a small change (video noise) does not redraw it */
