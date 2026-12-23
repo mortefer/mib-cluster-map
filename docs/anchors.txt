@@ -74,6 +74,7 @@ send-logs
 setting-ignored
 sharper-map
 smoothness
+softkey-dpad
 speed-limits
 state
 supported

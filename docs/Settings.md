@@ -666,26 +666,6 @@ coffee-coco (#170), car-tested on one RS7.
 </details>
 
 <details>
-<summary><code>CLUSTERMAP_AA_TOUCH_CURSOR</code>: MMI touchpad moves a cursor over Android Auto (shipped: off)</summary>
-
-Audi A6/A7 C7.5 (`K3341` tested; in `ClusterMapWheelZoom.jar`).
-While Android Auto is on the centre screen, dragging on the MMI touchpad
-moves a round cursor over the picture and a tap touches the phone's screen
-at the cursor. The keypanel is put into map panning mode as soon as the
-Android Auto screen is up, so the first swipe moves the cursor too; the
-touchpad's own keys and edge joystick events are held back while it is on. The cursor is white at night and dark
-in the day (following the car's day/night mode) and hides after 5 s without
-touchpad use. The knob, select press, BACK and the four soft keys work as
-stock. `0` or no line (the shipped default) leaves the touchpad stock.
-
-On `K3341` the installer adds `ClusterMapWheelZoom.jar` when this or
-`CLUSTERMAP_SOFTKEY_DPAD` is `1`, even without `CLUSTERMAP_CARPLAY_WHEEL_ZOOM=1`.
-Kill switch: `touch /tmp/clustermap-aa-touch-off`. Log
-(`/mnt/persist/aa_touchcursor.log`, at most 64 KiB; Save logs copies it).
-
-</details>
-
-<details>
 <summary><code>CLUSTERMAP_SOFTKEY_DPAD</code>: four soft keys around the knob as a D-pad (shipped: off)</summary>
 
 Audi A6/A7 C7.5 (`K3341` tested; in `ClusterMapWheelZoom.jar`). The four
