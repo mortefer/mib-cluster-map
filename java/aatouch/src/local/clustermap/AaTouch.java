@@ -1115,7 +1115,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 .getMethod("getHMIService", new Class[0]).invoke(fw, new Object[0]);
     }
 
-    private static int screen() throws Exception {
+    static int screen() throws Exception {
         Object s = hmiService();
         if (s != null && AaUnit.kind() == AaUnit.NEW) {
             Object w = Class.forName("de.audi.atip.hmi.HMIService").getMethod("getRootWindow",
@@ -1130,7 +1130,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
     }
 
     /* A system choice model's value, -1 when there is none. */
-    private static int choice(int id) throws Exception {
+    static int choice(int id) throws Exception {
         Object fw = framework();
         Object h = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                 .getMethod("getHmiServiceApp", new Class[0]).invoke(fw, new Object[0]);
