@@ -152,7 +152,8 @@ navigation's; the log says which.
 
 The speed comes through the package's own `ClusterMapSpeed.jar`, started by
 `ClusterMapStart.jar` (one stock Android Auto class, as stock otherwise).
-The install adds both only while `CLUSTERMAP_SPEED_BADGE=1`: switch the
+The install adds both only while `CLUSTERMAP_SPEED_BADGE=1` (or the route
+tile's `CLUSTERMAP_ROUTE_TILE=1`): switch the
 badge on in the green menu (or set the line on the card), then install and
 reboot once; with it off, an install takes them out again. Only on the
 interfaces (`lsd.jxe`) they were checked against, the ones that have the
@@ -245,8 +246,12 @@ phone calls should be checked. Drawn with OpenGL, as the speed badge, so
 with Audi's hardware decoder it needs `GAL_PLAYER_NVSS_DIRECT=0` (the
 switch sets it). Green menu: `ClusterMapRoute`: 1 on, 2 off, 3-10 place it
 as the speed badge (corners, the knob, the size, back to the built-in
-place; sample text shows while the knob places it with no route), 13 the
+place; sample text shows while the knob places it with no route), 11 the
 status. Every save adds a line to `ClusterMap/run_logs/route_tile_places.txt`.
+The knob's placing and the car's clock (the arrival time in the
+destination's time zone) come through `ClusterMapSpeed.jar`, which the
+install adds with the tile on as with the speed badge, on the same units:
+switch the tile on, then install and reboot once.
 
 - `CLUSTERMAP_ROUTE_TILE_SIZE`: height in pixels of the map's window,
   40-160 and at most a third of the window, the width about 1.6 times that

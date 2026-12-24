@@ -2253,13 +2253,17 @@ fi
 # ClusterMapStart.jar replaces one tiny stock class, the Android Auto
 # transfer-object factory, which the HMI's Android Auto app creates once per
 # start; it is the same as stock and starts each feature jar beside it. The
-# feature jars (OWN_FEATURES: name, setting and jar) replace no stock class:
+# feature jars (OWN_FEATURES: name, its settings joined by +, and jar)
+# replace no stock class:
 #   ClusterMapSpeed.jar    the speed badge's speed, limit and knob placement
-#                          (player/badge.h); CLUSTERMAP_SPEED_BADGE=1
-# A feature's jar is added only while its setting is 1, and the start jar
-# only with one of them; with every setting off nothing is added, and what
-# this installer added before is taken out again (only where it put it, by
-# its marker). So switching a feature on in the green menu takes one install.
+#                          (player/badge.h), the route tile's knob placement
+#                          and the car's clock (its time zone);
+#                          CLUSTERMAP_SPEED_BADGE=1 or CLUSTERMAP_ROUTE_TILE=1
+# A feature's jar is added only while one of its settings is 1, and the
+# start jar only with one of them; with every setting off nothing is added,
+# and what this installer added before is taken out again (only where it put
+# it, by its marker). So switching a feature on in the green menu takes one
+# install.
 # Only on the builds of lsd.jxe they were checked against
 # (OWN_JAVA_LSD_SIZES), the ones with the stock class: A6/A7 C7.5 K3663
 # (MU1425, car-tested), A6 C7.5 P3634 (MU0910), US AU57x K3341, CN AU57x
@@ -2267,7 +2271,7 @@ fi
 # P5098. VW, SEAT, Skoda and the older Audi firmwares have no such class;
 # any other build is skipped and the install says why.
 OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771 43229093 58125000"
-OWN_FEATURES="speed:CLUSTERMAP_SPEED_BADGE:ClusterMapSpeed.jar"
+OWN_FEATURES="speed:CLUSTERMAP_SPEED_BADGE+CLUSTERMAP_ROUTE_TILE:ClusterMapSpeed.jar"
 OWN_LSD=`file_size /ifs/lsd.jxe`
 OWN_FITS=0
 for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
@@ -2275,18 +2279,22 @@ for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
 done
 OWN_CAN=1
 if [ ! -r "$LSD_SH" ] || [ ! -r "$CARD_ROOT/lsd_jar.sh" ]; then OWN_CAN=0; fi
-# The features switched on (setting 1 in the installed settings)
+# The features switched on (one of their settings 1 in the installed settings)
 OWN_ON=
 OWN_ASKED=
 for OWN_F in $OWN_FEATURES; do
     OWN_NAME=${OWN_F%%:*}
-    OWN_KEY=${OWN_F#*:}
-    OWN_KEY=${OWN_KEY%%:*}
-    OWN_V=`sed -n "s/^$OWN_KEY=\([0-9]*\)[ 	]*$/\1/p" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
-    if [ "$OWN_V" = 1 ]; then
-        OWN_ASKED="${OWN_ASKED:+$OWN_ASKED, }$OWN_KEY"
-        if [ "$OWN_FITS" = 1 ] && [ "$OWN_CAN" = 1 ]; then OWN_ON="$OWN_ON $OWN_NAME"; fi
-    fi
+    OWN_KEYS=${OWN_F#*:}
+    OWN_KEYS=${OWN_KEYS%%:*}
+    OWN_HIT=0
+    for OWN_KEY in `echo "$OWN_KEYS" | sed 's/+/ /g'`; do
+        OWN_V=`sed -n "s/^$OWN_KEY=\([0-9]*\)[ 	]*$/\1/p" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
+        if [ "$OWN_V" = 1 ]; then
+            OWN_ASKED="${OWN_ASKED:+$OWN_ASKED, }$OWN_KEY"
+            OWN_HIT=1
+        fi
+    done
+    if [ "$OWN_HIT" = 1 ] && [ "$OWN_FITS" = 1 ] && [ "$OWN_CAN" = 1 ]; then OWN_ON="$OWN_ON $OWN_NAME"; fi
 done
 OWN_ADDED=
 for OWN_F in start:-:ClusterMapStart.jar $OWN_FEATURES; do
@@ -2321,7 +2329,7 @@ done
 if [ -n "$OWN_ADDED" ]; then
     echo "Own features: $OWN_ADDED added for $OWN_ASKED (checked against this unit's interface); they start after the reboot."
 elif [ -z "$OWN_ASKED" ]; then
-    echo "Own features: none switched on, nothing added (ClusterMap > ClusterMapSpeed > ON, then install again)."
+    echo "Own features: none switched on, nothing added (the speed: ClusterMap > ClusterMapSpeed > ON; the route tile: ClusterMap > ClusterMapRoute > ON; then install again)."
 elif [ "$OWN_FITS" != 1 ]; then
     echo "Own features: not added for $OWN_ASKED, this unit's interface (lsd.jxe, ${OWN_LSD:-unreadable} bytes, $TRAIN) is not one they were checked against."
 elif [ "$OWN_CAN" != 1 ]; then
