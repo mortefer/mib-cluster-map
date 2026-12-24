@@ -76,9 +76,12 @@ the facts above were taken.
    - The terminal app's `IContext` is **not** an OSGi service on K3663:
      `AaInputLog` looks it up and gets "not registered" (drives 21-23).
    - But the controller's DSI listener (`…$DSICarplayListenerImpl`, a
-     static nested class) is registered in OSGi under
-     `org.dsi.ifc.carplay.DSICarplayListener` (`IServiceManager.registerDSIListener`),
-     and it holds the `IContext` in its field `context`.
+     static nested class) is in OSGi, and it holds the `IContext` in its
+     field `context`. Stock's `ServiceManagerImpl.registerDSIListener`
+     registers it as `org.dsi.ifc.base.DSIListener`, with
+     `DEVICE_NAME=org.dsi.ifc.carplay.DSICarplayListener`, maybe inside a
+     logging decorator (field `wrappee`). Drive 24 looked under the
+     interface's own name and found none.
    - The controller registers itself as a diagnosis command provider:
      `IContext.getDiagnosisManager().addCommandProvider`. Its keys are
      "postButton(CarplayId)" and "requestUI", so `getCommandProvider`
