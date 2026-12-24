@@ -71,8 +71,12 @@ the facts above were taken.
 ## How it could be done here, without replacing a stock class
 
 1. **Find the CarPlay controller.**
-   - The terminal app's `IContext` is an OSGi service; `AaInputLog` already
-     gets it.
+   - The terminal app's `IContext` is **not** an OSGi service on K3663:
+     `AaInputLog` looks it up and gets "not registered" (drives 21-23).
+   - But the controller's DSI listener (`…$DSICarplayListenerImpl`, a
+     static nested class) is registered in OSGi under
+     `org.dsi.ifc.carplay.DSICarplayListener` (`IServiceManager.registerDSIListener`),
+     and it holds the `IContext` in its field `context`.
    - The controller registers itself as a diagnosis command provider:
      `IContext.getDiagnosisManager().addCommandProvider`. Its keys are
      "postButton(CarplayId)" and "requestUI", so `getCommandProvider`
