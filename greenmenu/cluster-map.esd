@@ -15,7 +15,7 @@
 #   ClusterMapCalls      CarPlay calls: wheel keys answer / refuse, caller on the cockpit (AU57x)
 #   ClusterMapCarKey     hold the console CAR key to raise / lower the car (AU57x)
 #   ClusterMapSpeed      the speed over the map: on/off, type, place and size
-#   ClusterMapRoute      the route tile beside the turn card, the car's street label
+#   ClusterMapRoute      the route tile beside the turn card
 #   ClusterMapHeaterKey  hold the console RADIO key for the auxiliary heater (AU57x)
 # The four entries most owners use stay on the first screen, numbered, so a
 # reply can say "ClusterMap > 3". Screen names are one word and unique across
@@ -728,13 +728,5 @@ script
     label   "10. Back to the built-in place and size"
 
 script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/street_label_hide.sh"
-    label   "11. Car's street label at the bottom: HIDE"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/street_label_stock.sh"
-    label   "12. Car's street label at the bottom: as stock"
-
-script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_tile_status.sh"
-    label   "13. Route tile: status and last lines"
+    label   "11. Route tile: status and last lines"

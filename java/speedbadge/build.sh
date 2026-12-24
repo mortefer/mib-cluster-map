@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build ClusterMapSpeed.jar: the speed badge's speed, limit and knob placement
 # (SpeedBadge, CarSpeed, CarSign, SpeedPlace, which places the route tile too)
-# and the street label's filter (StreetLabel); no stock class replaced, started
+# and the car's clock for the route tile (CarClock); no stock class replaced, started
 # by ClusterMapStart.jar.
 #
 #   java/speedbadge/build.sh [output dir]      default: build/ at the repo root
@@ -40,7 +40,7 @@ fi
 [ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
 OURS=('local/clustermap/SpeedBadge.class' 'local/clustermap/CarSpeed.class' 'local/clustermap/CarSign.class'
       'local/clustermap/SpeedPlace.class' 'local/clustermap/SpeedPlaceFilter.class'
-      'local/clustermap/StreetLabel.class' 'local/clustermap/CarClock.class')
+      'local/clustermap/CarClock.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
     [ -x "$IBM_JDK_DIR/bin/javac" ] || { echo "ERROR: no javac in IBM_JDK_DIR=$IBM_JDK_DIR"; exit 1; }

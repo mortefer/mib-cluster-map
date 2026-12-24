@@ -207,6 +207,15 @@ log's last lines.
   tab bar and the sign's box, clear of the speedometer (44 high, centre 155
   from the left, 5 from the top); any other window gets 15% of its height
   in the top-right corner.
+- `CLUSTERMAP_SPEED_BADGE_RED`: `1` (shipped) the text turns red over the
+  limit, `0` never. Green menu `ClusterMapSpeed` 12 / 13.
+- `CLUSTERMAP_SPEED_BADGE_OVER`: how far over the limit turns it, in the
+  badge's unit (shipped `10`).
+- `CLUSTERMAP_SPEED_BADGE_OVER_COLOR`: the text's colour over the limit,
+  `RRGGBB` (shipped `CC0000`).
+
+The player log says where it drew it and when it turned (`speed badge:`);
+`/tmp/clustermap-speedbadge.log` has the jar's side (unit, limits).
 
 </details>
 
@@ -252,31 +261,6 @@ status. Every save adds a line to `ClusterMap/run_logs/route_tile_places.txt`.
   only while the cockpit shows that view (the view the hook last sent the
   phone, with `GAL_SECONDARY_LARGE_INSETS` / `_SPORT_INSETS` set; the hook
   writes it to `/tmp/clustermap-view`); `any` or unset = every view.
-
-</details>
-
-<details>
-<summary><code>CLUSTERMAP_STREET_LABEL</code>: the car's street label at the bottom of the map (shipped: <code>stock</code>; test)</summary>
-
-`hide` sends the car's current street ("E28/Galves gatve") out blank, one
-space, to the cockpit (an empty street shows as "---"), so the label at the
-bottom of the map goes (A6/A7 C7.5 K3663,
-P3634, K3341). The street is kept in `/tmp/clustermap-street.state` and every
-call is logged in `/tmp/clustermap-street.log`. Counts within seconds.
-Green menu: `ClusterMapRoute` 11 hides it, 12 puts it back.
-
-`hide` leaves the label's frame, empty: nothing the MMI sends the cockpit
-takes the frame away while the map shows (car-tested on K3663), so `stock`
-is the default.
-- `CLUSTERMAP_SPEED_BADGE_RED`: `1` (shipped) the text turns red over the
-  limit, `0` never. Green menu `ClusterMapSpeed` 12 / 13.
-- `CLUSTERMAP_SPEED_BADGE_OVER`: how far over the limit turns it, in the
-  badge's unit (shipped `10`).
-- `CLUSTERMAP_SPEED_BADGE_OVER_COLOR`: the text's colour over the limit,
-  `RRGGBB` (shipped `CC0000`).
-
-The player log says where it drew it and when it turned (`speed badge:`);
-`/tmp/clustermap-speedbadge.log` has the jar's side (unit, limits).
 
 </details>
 

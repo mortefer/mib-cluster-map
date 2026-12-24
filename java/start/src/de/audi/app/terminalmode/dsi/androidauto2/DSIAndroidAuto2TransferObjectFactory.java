@@ -12,14 +12,14 @@ import org.dsi.ifc.androidauto2.ServiceConfiguration;
  * Its constructor starts each feature whose jar the installer added, by
  * name, so a missing one is skipped: local.clustermap.SpeedBadge,
  * SpeedPlace (ClusterMapSpeed.jar, the speed over the cockpit map and the
- * knob placing of it and the route tile) and StreetLabel (the same jar,
- * CLUSTERMAP_STREET_LABEL). Each
- * does nothing until its own setting is on. Nothing here may stop Android
+ * knob placing of it and the route tile) and CarClock (the same jar, the
+ * car's clock for the route tile's time zone). SpeedBadge and SpeedPlace
+ * do nothing until their own setting is on. Nothing here may stop Android
  * Auto from starting.
  */
 public class DSIAndroidAuto2TransferObjectFactory implements IDSIAndroidAuto2TransferObjectFactory {
     private static final String[] FEATURES = {
-        "local.clustermap.SpeedBadge", "local.clustermap.SpeedPlace", "local.clustermap.StreetLabel",
+        "local.clustermap.SpeedBadge", "local.clustermap.SpeedPlace", "local.clustermap.CarClock",
     };
     private static boolean started;
 

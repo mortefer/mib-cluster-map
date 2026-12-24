@@ -1,5 +1,6 @@
 package local.clustermap;
 
+import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -23,11 +24,16 @@ import java.lang.reflect.Proxy;
  * train's own listener interface (it has two shapes across the trains): only
  * the clock's calls are read, every other call is ignored.
  *
- * Started from StreetLabel's worker, which polls it every few seconds until
- * the service is up.
+ * Started once per start from ClusterMapStart.jar: its worker tries every
+ * CHECK_MS until the service is up, then ends. Log: LOG, capped at LOG_MAX.
  */
-final class CarClock implements InvocationHandler {
+public final class CarClock implements InvocationHandler, Runnable {
     private static final String STATE = "/tmp/clustermap-clock.state";
+    private static final String LOG = "/tmp/clustermap-clock.log";
+    private static final long LOG_MAX = 32768L, CHECK_MS = 2000L;
+    private static final Object LOCK = new Object(), FILE = new Object();
+    private static Thread worker;
+    private static long t0;
     private static final String DSI = "org.dsi.ifc.cartimeunitslanguage.DSICarTimeUnitsLanguage";
     private static final String LISTENER = "org.dsi.ifc.cartimeunitslanguage.DSICarTimeUnitsLanguageListener";
     private static final int[] ATTRS = {3, 7};   // ClockTime, ClockTimeZoneOffset
@@ -41,8 +47,44 @@ final class CarClock implements InvocationHandler {
     private CarClock() {
     }
 
-    /** From StreetLabel's worker: subscribes once the service is up. */
-    static void poll() {
+    /** From ClusterMapStart.jar, once per start; only the first call counts. */
+    public static void start() {
+        try {
+            synchronized (LOCK) {
+                if (worker != null) {
+                    return;
+                }
+                t0 = System.currentTimeMillis();
+                worker = new Thread(new CarClock(), "ClusterMapCarClock");
+                worker.setDaemon(true);
+                worker.setPriority(Thread.MIN_PRIORITY);
+                worker.start();
+            }
+        } catch (Throwable t) {
+            log(SpeedBadge.cat("car clock: start failed: ", t));
+        }
+    }
+
+    /* The worker: subscribes once the service is up, then ends. */
+    public void run() {
+        while (dsi == null) {
+            try {
+                poll();
+            } catch (Throwable t) {
+                log(SpeedBadge.cat("car clock: round failed: ", t));
+            }
+            if (dsi != null) {
+                return;
+            }
+            try {
+                Thread.sleep(CHECK_MS);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /* Subscribes once the service is up. */
+    private static void poll() {
         if (dsi != null) {
             return;
         }
@@ -59,10 +101,10 @@ final class CarClock implements InvocationHandler {
                 base.getMethod("setNotification", sig).invoke(d, new Object[] {new Integer(ATTRS[i]), listener});
             }
             dsi = d;
-            StreetLabel.log(SpeedBadge.cat("car clock: subscribed on ", d.getClass().getName()));
+            log(SpeedBadge.cat("car clock: subscribed on ", d.getClass().getName()));
         } catch (Throwable t) {
             if (!failedLogged) {
-                StreetLabel.log(SpeedBadge.cat("car clock: could not subscribe: ", t));
+                log(SpeedBadge.cat("car clock: could not subscribe: ", t));
                 failedLogged = true;
             }
         }
@@ -86,13 +128,13 @@ final class CarClock implements InvocationHandler {
                     && args[0] instanceof Float) {
                 zoneOffset = ((Float) args[0]).floatValue();
                 if (logs++ < LOGGED) {
-                    StreetLabel.log(new StringBuffer(64).append("car clock: time zone offset ")
+                    log(new StringBuffer(64).append("car clock: time zone offset ")
                             .append(zoneOffset).append(", valid ").append(args.length > 1 ? args[1] : null)
                             .toString());
                 }
             }
         } catch (Throwable t) {
-            StreetLabel.log(SpeedBadge.cat("car clock: update failed: ", t));
+            log(SpeedBadge.cat("car clock: update failed: ", t));
         }
         return null;
     }
@@ -108,7 +150,7 @@ final class CarClock implements InvocationHandler {
         String line = new StringBuffer(64).append(h).append(' ').append(m).append(' ').append(s).append(' ')
                 .append(zone).append(' ').append(summer ? 1 : 0).append(' ').append(at).toString();
         if (logs++ < LOGGED) {
-            StreetLabel.log(new StringBuffer(96).append("car clock: ").append(line).append(" (valid ")
+            log(new StringBuffer(96).append("car clock: ").append(line).append(" (valid ")
                     .append(valid).append(", offset ").append(zoneOffset).append(')').toString());
         }
         FileOutputStream out = null;
@@ -118,6 +160,26 @@ final class CarClock implements InvocationHandler {
         } finally {
             if (out != null) {
                 out.close();
+            }
+        }
+    }
+
+    static void log(String what) {
+        synchronized (FILE) {
+            FileOutputStream out = null;
+            try {
+                if (new File(LOG).length() >= LOG_MAX) {
+                    return;
+                }
+                out = new FileOutputStream(LOG, true);
+                out.write(new StringBuffer(what.length() + 14).append(System.currentTimeMillis() - t0)
+                        .append(' ').append(what).append('\n').toString().getBytes("UTF-8"));
+            } catch (Throwable ignored) {
+            } finally {
+                try {
+                    if (out != null) out.close();
+                } catch (Throwable ignored) {
+                }
             }
         }
     }

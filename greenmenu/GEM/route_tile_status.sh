@@ -1,6 +1,6 @@
 #!/bin/sh
-# Green menu: the route tile's and the street label's settings, what they
-# show now and their logs' last lines.
+# Green menu: the route tile's settings, what it shows now and the last
+# lines of the car clock's log (the time zone).
 . "`dirname "$0"`/common.sh"
 CONF=/mnt/app/eso/lib/gal_dualscreen/gal_dualscreen.conf
 setting()
@@ -16,11 +16,10 @@ if [ -r /tmp/clustermap-view ]; then
     echo "Cockpit view now: `cat /tmp/clustermap-view`"
 fi
 echo "GAL_PLAYER_NVSS_DIRECT: `setting GAL_PLAYER_NVSS_DIRECT 1` (1 = no tile with the hardware decoder)"
-echo "CLUSTERMAP_STREET_LABEL: `setting CLUSTERMAP_STREET_LABEL stock`"
 if sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar; then
-    echo "Knob and street jar: loaded (ClusterMapSpeed.jar)"
+    echo "Knob and clock jar: loaded (ClusterMapSpeed.jar)"
 else
-    echo "Knob and street jar: not loaded; install again (ClusterMap > 2) and reboot."
+    echo "Knob and clock jar: not loaded; install again (ClusterMap > 2) and reboot."
 fi
 if [ -r /tmp/clustermap-route.state ]; then
     echo "Route data now (from the phone):"
@@ -31,10 +30,10 @@ fi
 if [ -r /tmp/clustermap-routetile.where ]; then
     echo "Tile drawn at (window w h, x y, w h): `cat /tmp/clustermap-routetile.where`"
 fi
-if [ -r /tmp/clustermap-street.state ]; then
-    echo "Car's street: `cat /tmp/clustermap-street.state`"
+if [ -r /tmp/clustermap-clock.state ]; then
+    echo "Car's clock (h m s zone summer at): `cat /tmp/clustermap-clock.state`"
 fi
-f=/tmp/clustermap-street.log
+f=/tmp/clustermap-clock.log
 if [ -r "$f" ]; then
     echo "Last lines of $f:"
     tail -5 "$f" | sed 's/^/  /'

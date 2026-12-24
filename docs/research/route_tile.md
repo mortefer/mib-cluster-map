@@ -1,4 +1,4 @@
-# Route tile beside Google's card, and our own street name (spec)
+# Route tile beside Google's card, and the car's street label (spec)
 
 Status: first test build (steps 1 to 3 together), not yet in a car. Branch
 `eta-remaining`, on `speed-badge` (#352); the test card is built joined with
@@ -26,12 +26,12 @@ grows with it and crowds the cockpit, so the tile is kept: on the A6/A7 C7.5
 only for now (`train_c75` in scripts/lib_unit.sh: the `AU57x` trains and the
 Taiwanese `AUG11` ones), with full frame or without.
 
-A second, separate feature hides the car's own street label at the bottom of
-the cockpit map ("E28/Galvės gatvė"), which the MMI navigation sends in
-every view, compass included, and draws the street name ourselves instead,
-in the same style as the tile.
+A second feature was to hide the car's own street label at the bottom of
+the cockpit map ("E28/Galvės gatvė") and draw the street ourselves. It was
+tried in four drives and dropped (2026-12-24): the text can be blanked, its
+frame cannot. Part 2 keeps what was learned.
 
-Both are off until switched on.
+The tile is off until switched on.
 
 ## 1. The route tile
 
@@ -264,7 +264,15 @@ as the phone sends).
 - On Audi's hardware decoder the player can draw only in the decoder mode
   the badge already switches to; the tile does the same.
 
-## 2. The car's street label, and ours
+## 2. The car's street label: tried, dropped (2026-12-24)
+
+Outcome: the label stays as stock, the car's street in its own frame. The
+cockpit draws the frame itself whenever it shows the map, and nothing the
+MMI sends it takes the frame away; blanking the text alone leaves an empty
+box, which looks worse than the street. `CLUSTERMAP_STREET_LABEL`, its
+green menu entries and the `StreetLabel` filter in ClusterMapSpeed.jar are
+removed; the car clock that ran on its worker (the tile's time zone) is
+`CarClock`, started on its own, logging to `/tmp/clustermap-clock.log`.
 
 ### Where it comes from (K3663 firmware)
 
@@ -272,69 +280,50 @@ The MMI navigation's position (`de.audi.tghu.navi.app.guidance.Vehicle`)
 calls `ClusterService.updateCurrentStreet(String)` on each new road. With no
 route guidance active it goes on to `setKombiStreetInformation`, which sends
 it two ways: `DSIKOMONavInfo.setCurrentStreet` (the cockpit's text
-interface, 13 calls) and the label model `currentStreetLabel`. Same classes
-on the A6/A7 C7.5 trains `K3663`, `P3634`, `K3341`. The newer Audi interface
-(`K3346`, `K3331`, `P3241`, `P5088`, `P5089`, `P5098`) sends it through
-`KOMOService` and has no label model; China `K1006` and VW, Skoda, SEAT use a
-different navigation.
+interface) and the label model `currentStreetLabel`; near a turn it sends
+`setTurnToStreet` instead. Same classes on the A6/A7 C7.5 trains `K3663`,
+`P3634`, `K3341`. The newer Audi interface (`K3346`, `K3331`, `P3241`,
+`P5088`, `P5089`, `P5098`) sends it through `KOMOService` and has no label
+model; China `K1006` and VW, Skoda, SEAT use a different navigation.
+CarPlay's GfxKeep sends its street through the same `setCurrentStreet`.
 
-### Hiding it
+### The MMI's interfaces to the cockpit (K3663)
 
-`CLUSTERMAP_STREET_LABEL=stock|hide|ours` (default `stock`).
+Three, none with a call for the label's frame:
 
-- As built: `StreetLabel` in ClusterMapSpeed.jar (started by
-  ClusterMapStart.jar) puts a `java.lang.reflect.Proxy` with all the car's
-  object's interfaces in front of the car's `DSIKOMONavInfo`, through
-  `DSIKOMOManager.setDSIKOMONavInfo` (the ClusterService's `komoManager`):
-  it passes all calls on unchanged, except that `setCurrentStreet` goes out
-  blank, one space. First drive (2026-12-23, K3663): every call went out
-  empty and the label showed "---", so an empty street is the cockpit's own
-  placeholder; the filter itself works (one path, setCurrentStreet). Second
-  drive: one space leaves an empty frame. DSIKOMONavInfo has no switch for
-  the frame; the car sends either setCurrentStreet or, near a turn,
-  setTurnToStreet (ClusterService.setKombiStreetInformation), and there are
-  setRgSelect (RGI, KDK, compass, map) and setCapabilities. The filter now
-  logs all of them as they change, to find what hides the frame. The interface
-  has no call for the frame; the HMI sends `setCapabilities([true, true])`
-  from `DSIKOMOManager.setDSIKOMONavInfo`, so the filter sees it whenever it
-  wraps. Third drive (K3663, build 8b4650e): `10`, `01`, `00` and back to
-  `stock` all went out and the frame stayed, so the flags are not it. The
-  MMI's other cockpit interfaces on K3663 have no frame call either:
-  DSIKOMOView (enableKomoView, notifyVisibility, setRouteInfo...,
-  setKomoViewStyle) is the turn view, DSIKOMOGfxStreamSink (setFGLayer,
-  fadeIn, fadeOut) the map stream. Left is `setRgSelect`, the guidance mode
-  (0 RGI arrows, 1 KDK turn view, 2 compass, 3 map; the navigation sends 3
-  with the map). `CLUSTERMAP_STREET_MODE` (a test, green menu
-  ClusterMapRoute 14, in place of the flags test) sent `rgi`, `kdk` or
-  `compass` instead. Fourth drive: `rgi` changed nothing, `kdk` and
-  `compass` showed the cockpit's grid, the map gone and the frame with it,
-  and `stock` brought the map back with its frame. So the frame belongs to
-  the map mode and cannot be taken away from the MMI; the test is removed
-  and the label stays stock (the car's street in its own frame). Written
-  from the interface's signatures only (rule 9). Checked
-  every 2 s: the menu's switch counts within seconds, `stock` puts the car's
-  object back, and a DSI that came back with a new object is wrapped again.
-  Log: `/tmp/clustermap-street.log` (every `setCurrentStreet`, and the
-  ClusterService's `lastCurrentStreet` as it changes). CarPlay's GfxKeep
-  sends its street the same way, so `hide` hides that one too.
-- If the cockpit also draws the label from the label model, the filter
-  alone will not hide it: then, after each new street, the jar sends an
-  empty one through `updateCurrentStreet` as well. Step 1 finds out which.
-- The street the car wanted to show is kept: the filter writes it to
-  `/tmp/clustermap-street.state` for our own label.
-- Off (`stock`): nothing is wrapped. Uninstall takes the jar out.
-- First for the A6/A7 C7.5 trains above; the newer interface later, as a
-  test.
+- `DSIKOMONavInfo` (text): `setDistanceToNextManeuver`, `setETA`,
+  `setCurrentStreet`, `setTurnToStreet`, `setCityName`,
+  `setDistanceToDestination`, `setSemiDynRoute`, `setTrafficOffset`,
+  `setRTT`, `setRgSelect`, `setCapabilities`, `setMapScale`,
+  `setMapScaleResult`. Held by the ClusterService's `komoManager`
+  (`DSIKOMOManager`, public `get/setDSIKOMONavInfo`), so a
+  `java.lang.reflect.Proxy` in front of it sees and can change every call.
+- `DSIKOMOView` (the turn view, KDK): `enableKomoView`, `notifyVisibility`,
+  `setRouteInfoElement`, `setRouteInfo`, `setKomoViewStyle` (variants 1 to
+  7, 255 none).
+- `DSIKOMOGfxStreamSink` (the map stream): `setFGLayer`, `fadeIn`,
+  `fadeOut`.
 
-### Our own label (`ours`)
+`setRgSelect` is the guidance mode (`RGMODE`: 0 RGI arrows, 1 KDK turn view,
+2 compass, 3 map); `GfxStreamController.switchViewMode` sends it with each
+view change, 3 with the map.
 
-- Drawn by the player at the bottom centre where the car's was (placeable
-  as the badge and the tile, its own menu entries), in the tile's style: the
-  dark strip, white text, rounded ends, the same font.
-- The text is the car's own current street (from the filter), so it works
-  with or without a route and without Android Auto's protocol 1.7. During a
-  route the phone's current road can be shown instead (a setting, later).
-- Long names are cut with "..." at the label's width.
+### What was tried (K3663, each in a drive)
+
+1. `setCurrentStreet("")`: the cockpit shows "---" in the frame (an empty
+   street is its own placeholder). Every street went through the one call,
+   so the filter itself worked.
+2. `setCurrentStreet(" ")`, one space: the text goes, an empty frame stays.
+3. `setCapabilities`, which the HMI sends as `[true, true]` when it sets the
+   interface: `[true, false]`, `[false, true]`, `[false, false]`: no
+   visible change.
+4. `setRgSelect`: 0 (arrows) no visible change; 1 (turn view) and 2
+   (compass) the cockpit's grid, the map gone and the frame with it; 3 brings
+   the map back with its frame.
+
+So the frame belongs to the cockpit's map mode. What is left is in the
+cockpit's own software, out of the MMI's reach. Drawing over it is not
+possible either: the cockpit draws the label on top of our video.
 
 ## Order of work
 
@@ -345,8 +334,7 @@ different navigation.
 2. The general knob placing (on top of #352), the font atlas, then the
    route tile's ETA part.
 3. The "Then" row and its arrows.
-4. Our own street label (`ours`).
-5. The newer Audi interface for the street filter, as a test.
+4. (Dropped) our own street label and the street filter, part 2.
 
 Decided 2026-12-23: steps 1 to 3 go into one test build with thorough
 logging, so one drive tests them all. 1.7's late Bluetooth pairing is only
@@ -358,7 +346,7 @@ then Save logs):
 1. The cockpit's own turn arrows and the HUD are right at 1.7
    (`event=nav.translate`, `event=nav.rgd`).
 2. Phone calls and audio still work (`event=aap.bluetooth`).
-3. The street label is gone (`clustermap-street.log`).
+3. (Dropped) the street label is gone.
 4. The tile shows the right time, distance and arrival, and "Then" when
    there is a second step (`route tile:` lines in the player's log,
    `event=nav.route` in the hook's).
@@ -372,6 +360,6 @@ then Save logs):
 - Is the arrival time string always in the phone's 24 h / 12 h format, and
   does it come during the first seconds of a route?
 - Does the cockpit draw the street label from the text interface, the label
-  model, or both?
+  model, or both? The text interface (part 2); the frame cannot be removed.
 - The tile's built-in place on the 800x298 window: found by placing it in
   the car once.
