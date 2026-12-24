@@ -305,11 +305,13 @@ different navigation.
   fadeIn, fadeOut) the map stream. Left is `setRgSelect`, the guidance mode
   (0 RGI arrows, 1 KDK turn view, 2 compass, 3 map; the navigation sends 3
   with the map). `CLUSTERMAP_STREET_MODE` (a test, green menu
-  ClusterMapRoute 14, in place of the flags test) sends `rgi`, `kdk` or
-  `compass` instead, at once, and replaces any mode the car sends meanwhile;
-  `stock` sends the car's last mode back, or 3. If no mode keeps the map
-  without the frame, the label goes back to stock (the car's street in its
-  own frame). Written from the interface's signatures only (rule 9). Checked
+  ClusterMapRoute 14, in place of the flags test) sent `rgi`, `kdk` or
+  `compass` instead. Fourth drive: `rgi` changed nothing, `kdk` and
+  `compass` showed the cockpit's grid, the map gone and the frame with it,
+  and `stock` brought the map back with its frame. So the frame belongs to
+  the map mode and cannot be taken away from the MMI; the test is removed
+  and the label stays stock (the car's street in its own frame). Written
+  from the interface's signatures only (rule 9). Checked
   every 2 s: the menu's switch counts within seconds, `stock` puts the car's
   object back, and a DSI that came back with a new object is wrapped again.
   Log: `/tmp/clustermap-street.log` (every `setCurrentStreet`, and the

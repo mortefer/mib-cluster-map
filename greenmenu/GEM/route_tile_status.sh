@@ -17,7 +17,6 @@ if [ -r /tmp/clustermap-view ]; then
 fi
 echo "GAL_PLAYER_NVSS_DIRECT: `setting GAL_PLAYER_NVSS_DIRECT 1` (1 = no tile with the hardware decoder)"
 echo "CLUSTERMAP_STREET_LABEL: `setting CLUSTERMAP_STREET_LABEL stock`"
-echo "CLUSTERMAP_STREET_MODE: `setting CLUSTERMAP_STREET_MODE stock` (street frame test)"
 if sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar; then
     echo "Knob and street jar: loaded (ClusterMapSpeed.jar)"
 else

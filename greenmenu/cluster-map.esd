@@ -738,7 +738,3 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/route_tile_status.sh"
     label   "13. Route tile: status and last lines"
-
-script
-    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/street_mode_next.sh"
-    label   "14. Street frame test: next cockpit mode (stock, rgi, kdk, compass)"
