@@ -13,6 +13,7 @@ echo "CLUSTERMAP_FULL_FRAME: `setting CLUSTERMAP_FULL_FRAME 0` (1 = the tile sta
 echo "Android Auto version claimed: 1.`setting GAL_DUALSCREEN_AAP_MINOR 2` (the tile needs 1.6 or later, counts after a reboot)"
 echo "GAL_PLAYER_NVSS_DIRECT: `setting GAL_PLAYER_NVSS_DIRECT 1` (1 = no tile with the hardware decoder)"
 echo "CLUSTERMAP_STREET_LABEL: `setting CLUSTERMAP_STREET_LABEL stock`"
+echo "CLUSTERMAP_STREET_CAPS: `setting CLUSTERMAP_STREET_CAPS stock` (street frame test)"
 if sh "$PKG/lsd_jar.sh" loaded ClusterMapSpeed.jar; then
     echo "Knob and street jar: loaded (ClusterMapSpeed.jar)"
 else

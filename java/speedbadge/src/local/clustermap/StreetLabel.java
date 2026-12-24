@@ -29,6 +29,13 @@ import java.util.Hashtable;
  * green menu counts within seconds, and a DSI that came back with a new
  * object is wrapped again.
  *
+ * The frame: the blank street keeps it. CLUSTERMAP_STREET_CAPS (a test)
+ * changes the two capability flags the HMI sends the cockpit
+ * (setCapabilities, [true, true] on K3663, sent from setDSIKOMONavInfo, so
+ * whenever the filter wraps): stock passes the car's on, 10 / 01 / 00 send
+ * the first or second off, or both. A change is sent at once. Which flag,
+ * if any, takes the frame away is what the test finds out.
+ *
  * The street the car wanted to show is written to STATE (one line, in place:
  * /tmp cannot rename on the units), for a label of our own later.
  *
@@ -50,11 +57,16 @@ public final class StreetLabel implements Runnable, InvocationHandler {
     private static final String IFC = "org.dsi.ifc.komonavinfo.DSIKOMONavInfo";
     private static final Object LOCK = new Object(), FILE = new Object();
     private static Thread worker;
+    private static String capsMode;
     private static long t0;
 
     /* The car's own object, which ours passes every call on to. */
     private final Object real;
     private volatile boolean hide = true;
+    /* The capability test: null for the car's own, else the flags to send. */
+    private volatile boolean[] caps;
+    /* The car's own flags, as it last sent them (K3663 sends [true, true]). */
+    private boolean[] carCaps;
     private long calls;
     /* Every other call to the cockpit, logged when its values change, at most
      * OTHER_EACH per method: what the car sends while the label's frame shows
@@ -87,10 +99,18 @@ public final class StreetLabel implements Runnable, InvocationHandler {
     /* The worker: the setting, the wrap, and the car's own street for the log. */
     public void run() {
         String mode = null, lastStreet = null, failed = null;
+        capsMode = null;
         while (true) {
             try {
                 String conf = SpeedBadge.conf();
                 String m = SpeedBadge.has(conf, "CLUSTERMAP_STREET_LABEL=hide") ? "hide" : "stock";
+                String c = SpeedBadge.has(conf, "CLUSTERMAP_STREET_CAPS=10") ? "10"
+                        : SpeedBadge.has(conf, "CLUSTERMAP_STREET_CAPS=01") ? "01"
+                        : SpeedBadge.has(conf, "CLUSTERMAP_STREET_CAPS=00") ? "00" : "stock";
+                if (!c.equals(capsMode)) {
+                    log(SpeedBadge.cat("capability flags test (CLUSTERMAP_STREET_CAPS): ", c));
+                    capsMode = c;
+                }
                 if (!m.equals(mode)) {
                     if (t0 == 0) {
                         t0 = System.currentTimeMillis();
@@ -140,19 +160,84 @@ public final class StreetLabel implements Runnable, InvocationHandler {
             ours = (StreetLabel) Proxy.getInvocationHandler(now);
         }
         Method set = km.getClass().getMethod("setDSIKOMONavInfo", new Class[] {Class.forName(IFC)});
-        if (hide && ours == null) {
+        boolean[] want = capsFor(capsMode);
+        /* The test runs through our object, so it wraps for it too. */
+        boolean wrap = hide || want != null;
+        if (wrap && ours == null) {
             StreetLabel h = new StreetLabel(now);
+            h.hide = hide;
+            h.caps = want;
             Object p = Proxy.newProxyInstance(now.getClass().getClassLoader(), interfaces(now.getClass()), h);
             set.invoke(km, new Object[] {p});
             log(SpeedBadge.cat("wrapped the cockpit's text interface: ", now.getClass().getName()));
-        } else if (!hide && ours != null) {
+        } else if (!wrap && ours != null) {
+            if (ours.caps != null) {
+                ours.sendCaps(null);
+            }
             set.invoke(km, new Object[] {ours.real});
             log(new StringBuffer(96).append("gave the cockpit's text interface back (").append(ours.calls)
                     .append(" street calls)").toString());
         } else if (ours != null) {
             ours.hide = hide;
+            if (!same(ours.caps, want)) {
+                ours.sendCaps(want);
+            }
         }
         return null;
+    }
+
+    /* The flags for a CLUSTERMAP_STREET_CAPS value; null for stock. */
+    private static boolean[] capsFor(String m) {
+        if (m == null || m.length() != 2 || "stock".equals(m)) {
+            return null;
+        }
+        return new boolean[] {m.charAt(0) == '1', m.charAt(1) == '1'};
+    }
+
+    private static boolean same(boolean[] a, boolean[] b) {
+        if (a == null || b == null) {
+            return a == b;
+        }
+        if (a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean[] copy(boolean[] f) {
+        boolean[] c = new boolean[f.length];
+        System.arraycopy(f, 0, c, 0, f.length);
+        return c;
+    }
+
+    private static String flags(boolean[] f) {
+        if (f == null) {
+            return "null";
+        }
+        StringBuffer b = new StringBuffer(16).append('[');
+        for (int i = 0; i < f.length; i++) {
+            b.append(i > 0 ? ", " : "").append(f[i]);
+        }
+        return b.append(']').toString();
+    }
+
+    /* Sends the cockpit these flags now (null: the car's own back). */
+    private void sendCaps(boolean[] want) {
+        caps = want;
+        boolean[] out = want != null ? want : carCaps != null ? carCaps : new boolean[] {true, true};
+        try {
+            Method m = Class.forName(IFC).getMethod("setCapabilities", new Class[] {Class.forName("[Z")});
+            m.invoke(real, new Object[] {copy(out)});
+            log(new StringBuffer(80).append("setCapabilities sent to the cockpit: ").append(flags(out))
+                    .append(want == null ? " (the car's own)" : " (test)").toString());
+        } catch (Throwable t) {
+            log(SpeedBadge.cat("setCapabilities could not be sent: ", t));
+        }
     }
 
     /* Every interface of the car's object and its superclasses, so a cast stock makes still works. */
@@ -187,6 +272,16 @@ public final class StreetLabel implements Runnable, InvocationHandler {
             }
             if (hide) {
                 args = new Object[] {BLANK};
+            }
+        } else if ("setCapabilities".equals(name) && args != null && args.length == 1
+                && args[0] instanceof boolean[]) {
+            carCaps = copy((boolean[]) args[0]);
+            boolean[] want = caps;
+            log(new StringBuffer(80).append("setCapabilities from the car: ").append(flags(carCaps))
+                    .append(want != null ? ", sent out as " : ", passed on")
+                    .append(want != null ? flags(want) : "").toString());
+            if (want != null) {
+                args = new Object[] {copy(want)};
             }
         } else if ("equals".equals(name) && args != null && args.length == 1) {
             return new Boolean(proxy == args[0]);

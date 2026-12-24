@@ -55,7 +55,11 @@ C7.5, joined to the card's right edge, only the outer corners rounded.
   "27min", "1h05m", "2h", "<1min" ("min" alone, as "m" reads as metres). The
   distance is the phone's text, with its unit added when the phone sends
   the number alone ("18" with unit 2 is "18 km"). Each line centred, shrunk to fit if needed.
-- No next step: no header, the two lines in the middle of the tile.
+- No next step: no header, the two lines in the middle of the tile, a
+  little bigger (the phone has sent no second step on any drive so far).
+- Fixed height (the knob's size), all four corners rounded: Google's card
+  grows with lanes and a second line, and following it was dropped
+  (2026-12-24) as the tile then had nothing more to show.
 - Day look: the teal is read from the picture, so it follows Google's
   colours. The strip is near-black at night and white by day (numbers
   #202124, units #5F6368), switched by the map's brightness under the card
@@ -263,7 +267,12 @@ different navigation.
   the frame; the car sends either setCurrentStreet or, near a turn,
   setTurnToStreet (ClusterService.setKombiStreetInformation), and there are
   setRgSelect (RGI, KDK, compass, map) and setCapabilities. The filter now
-  logs all of them as they change, to find what hides the frame. Written from the interface's signatures only (rule 9). Checked
+  logs all of them as they change, to find what hides the frame. The interface
+  has no call for the frame; the HMI sends `setCapabilities([true, true])`
+  from `DSIKOMOManager.setDSIKOMONavInfo`, so the filter sees it whenever it
+  wraps. `CLUSTERMAP_STREET_CAPS` (a test, green menu ClusterMapRoute 14)
+  sends `10`, `01` or `00` instead, at once, to find which flag, if any,
+  takes the frame away. Written from the interface's signatures only (rule 9). Checked
   every 2 s: the menu's switch counts within seconds, `stock` puts the car's
   object back, and a DSI that came back with a new object is wrapped again.
   Log: `/tmp/clustermap-street.log` (every `setCurrentStreet`, and the

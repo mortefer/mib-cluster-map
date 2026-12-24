@@ -254,6 +254,13 @@ bottom of the map goes (A6/A7 C7.5 K3663,
 P3634, K3341). The street is kept in `/tmp/clustermap-street.state` and every
 call is logged in `/tmp/clustermap-street.log`. Counts within seconds.
 Green menu: `ClusterMapRoute` 11 hides it, 12 puts it back.
+
+`CLUSTERMAP_STREET_CAPS` (a test, shipped `stock`): the blank street keeps
+an empty frame, so this changes the two capability flags the HMI sends the
+cockpit (`setCapabilities`, `[true, true]` on K3663): `10`, `01` or `00`
+send the first, the second or both off, `stock` the car's own. A change is
+sent within seconds; the log says what went out. Green menu
+`ClusterMapRoute` 14 steps to the next value.
 - `CLUSTERMAP_SPEED_BADGE_RED`: `1` (shipped) the text turns red over the
   limit, `0` never. Green menu `ClusterMapSpeed` 12 / 13.
 - `CLUSTERMAP_SPEED_BADGE_OVER`: how far over the limit turns it, in the
