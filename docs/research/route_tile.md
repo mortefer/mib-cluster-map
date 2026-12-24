@@ -297,9 +297,19 @@ different navigation.
   logs all of them as they change, to find what hides the frame. The interface
   has no call for the frame; the HMI sends `setCapabilities([true, true])`
   from `DSIKOMOManager.setDSIKOMONavInfo`, so the filter sees it whenever it
-  wraps. `CLUSTERMAP_STREET_CAPS` (a test, green menu ClusterMapRoute 14)
-  sends `10`, `01` or `00` instead, at once, to find which flag, if any,
-  takes the frame away. Written from the interface's signatures only (rule 9). Checked
+  wraps. Third drive (K3663, build 8b4650e): `10`, `01`, `00` and back to
+  `stock` all went out and the frame stayed, so the flags are not it. The
+  MMI's other cockpit interfaces on K3663 have no frame call either:
+  DSIKOMOView (enableKomoView, notifyVisibility, setRouteInfo...,
+  setKomoViewStyle) is the turn view, DSIKOMOGfxStreamSink (setFGLayer,
+  fadeIn, fadeOut) the map stream. Left is `setRgSelect`, the guidance mode
+  (0 RGI arrows, 1 KDK turn view, 2 compass, 3 map; the navigation sends 3
+  with the map). `CLUSTERMAP_STREET_MODE` (a test, green menu
+  ClusterMapRoute 14, in place of the flags test) sends `rgi`, `kdk` or
+  `compass` instead, at once, and replaces any mode the car sends meanwhile;
+  `stock` sends the car's last mode back, or 3. If no mode keeps the map
+  without the frame, the label goes back to stock (the car's street in its
+  own frame). Written from the interface's signatures only (rule 9). Checked
   every 2 s: the menu's switch counts within seconds, `stock` puts the car's
   object back, and a DSI that came back with a new object is wrapped again.
   Log: `/tmp/clustermap-street.log` (every `setCurrentStreet`, and the
