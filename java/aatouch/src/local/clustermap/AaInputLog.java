@@ -35,7 +35,10 @@ import org.dsi.ifc.global.CarViewOption;
  *     map panning, which the touchpad cursor AaTouch sets) one by one, the
  *     first MOVE_LINES, and a total per press; the touchpad's encoder steps
  *     (key 10403, codes 64/65) and the joystick event of a press with their
- *     direction.
+ *     direction;
+ *  5. for a CarPlay cursor, what CarPlay is told and sent (CpTouchProbe):
+ *     the screen and phone kind, the start configuration's input features
+ *     and stock's touch and button events, through a pass-through wrapper.
  *
  * Nothing is sent and nothing on screen changes. The filter, once added,
  * stays until the next boot but notes nothing while the setting is off.
@@ -123,6 +126,7 @@ public final class AaInputLog implements Runnable,
                     summaryAt = System.currentTimeMillis();
                     if (!on) {
                         unsubscribe();
+                        CpTouchProbe.stop();
                     }
                 }
                 if (on) {
@@ -173,6 +177,7 @@ public final class AaInputLog implements Runnable,
             summaryAt = now;
             summary();
         }
+        CpTouchProbe.round();
     }
 
     /* The terminal-mode handler's own value, if the registry has it. */
@@ -451,7 +456,7 @@ public final class AaInputLog implements Runnable,
     // ------------------------------------------------------------ common
 
     /* A stock OSGi service by interface name, through the framework's own BundleContext. */
-    private static Object service(String name) throws Exception {
+    static Object service(String name) throws Exception {
         Object fw = AaUnit.framework();
         Object bc = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
                 .getMethod("getBundleCxt", new Class[0]).invoke(fw, new Object[0]);
