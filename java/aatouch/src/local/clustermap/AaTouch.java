@@ -57,6 +57,12 @@ import java.lang.reflect.Method;
  *    send the finger's position (10911), from touch to lift: position();
  *  - if the pad still sends encoder steps (mode 6 not taken), each step moves
  *    the cursor STEP_PX the way its direction says, so it still moves.
+ *  - CarPlay (CLUSTERMAP_CP_TOUCH_CURSOR=1, its own switch): the same cursor
+ *    on the same main screen while the phone kind is CarPlay (1), once the
+ *    iPhone's connection was told of a touchscreen (CpTouch, which adds the
+ *    touch bit to CarPlay's start configuration); taps and drags go to
+ *    CarPlay as a touchscreen's finger, edge arrows as its LEFT, RIGHT, UP
+ *    and DOWN buttons. Without that announcement the pad stays stock there.
  *
  * On the Android Auto screen the touchpad's own events, its encoder steps and
  * the joystick event that follows a press are kept from the HMI (AaTouchFilter);
@@ -83,7 +89,10 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static final long LOG_MAX = 262144L;
     private static final long ROUND_MS = 2000L, SCREEN_CHECK_MS = 300L, HIDE_MS = 5000L, JOYSTICK_AFTER_MS = 150L;
 
-    private static final int PHONE_AA = 2, TERMINAL = 0;
+    /* Model 1122, the phone kind (stock setHMIDeviceState): 1 CarPlay, 2 Android Auto, 3 other. */
+    private static final int PHONE_CP = 1, PHONE_AA = 2, TERMINAL = 0;
+    /* DSICarplay.BUTTON_LEFT, _RIGHT, _UP, _DOWN. */
+    private static final int CP_LEFT = 5, CP_RIGHT = 6, CP_UP = 7, CP_DOWN = 8;
     private static final int TOUCH_PRESSED = 10904, TOUCH_RELEASED = 10905, TOUCH_TAPPED = 10906;
     private static final int TOUCH_APPROACHED = 10909, TOUCH_MOVED_ABS = 10911, TOUCH_MOVED_REL = 10912;
     private static final int KEY_PRESSED = 10401, KEY_TURNED = 10403, KEY_MOVED = 10404, KEY_KNOB = 17;
@@ -109,8 +118,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static final int JOB_APPLY = 1, JOB_HIDE = 2, JOB_RESTORE = 3, JOB_PAN = 4;
     private static final long PAN_MS = 1000L;
 
-    /* Read by the filter on HMI posting threads. */
+    /* Read by the filter on HMI posting threads: the cursor runs (for Android
+       Auto, CarPlay or both); which of the two it is for. */
     static volatile boolean on;
+    static volatile boolean cpWanted;
+    private static volatile boolean aaWanted;
     /* What the phone was told at the HMI's start of Android Auto (AaTouchConfig):
        -1 nothing yet, 0 stock inputs, 1 a touchscreen. */
     static volatile int announced = -1;
@@ -119,8 +131,9 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static Thread worker;
     private static final Object LOCK = new Object(), FILE = new Object(), WAKE = new Object();
 
-    /* Under WAKE: the screen as last seen, and what the HMI thread should do. */
-    private static boolean onAA;
+    /* Under WAKE: the screen as last seen (onAA: the cursor's screen is up, for
+       Android Auto or, onCP, CarPlay), and what the HMI thread should do. */
+    private static boolean onAA, onCP;
     private static long screenCheckedAt, lastPress, lastUse;
     private static boolean wantPan, wantApply, pressActive, tapSent;
     private static int moveX, moveY;        // hundredths of a pixel
@@ -162,7 +175,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
     private static long arriveAt, drawnAt;
     private static int frames, drawMs, drawMax, drawReports;
     private static boolean panSet, tapFailed, padLogged;
-    private static boolean dragOn, dragFailed;
+    private static boolean dragOn, dragFailed, dragCp, cpFailed;
     private static int dragLastX, dragLastY, dragMoves;
     private static long tapPopAt; // when the last click's pop began, 0 none
     private static int prevMode = -1;
@@ -268,9 +281,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
 
     private static void setting() {
         String conf = conf();
-        boolean want = has(conf, "CLUSTERMAP_AA_TOUCH_CURSOR=1");
+        boolean wantAa = has(conf, "CLUSTERMAP_AA_TOUCH_CURSOR=1");
+        boolean wantCp = has(conf, "CLUSTERMAP_CP_TOUCH_CURSOR=1");
+        boolean want = wantAa || wantCp;
         if (want && AaUnit.kind() == AaUnit.NONE) {
-            want = false;
+            want = wantAa = wantCp = false;
             if (!noneLogged) {
                 noneLogged = true;
                 log("cursor: not on this unit, its interface has no drawing manager we know (not an Audi one?)");
@@ -303,6 +318,26 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 wantApply = true;
             }
         }
+        if (wantCp != cpWanted) {
+            if (t0 == 0) {
+                t0 = System.currentTimeMillis();
+            }
+            log(wantCp ? "carplay cursor: on; the iPhone is told of a touchscreen from its next connection"
+                    : "carplay cursor: off; CarPlay is stock from the iPhone's next connection");
+            cpWanted = wantCp;
+            if (!wantCp) {
+                CpTouch.stop();
+            }
+        }
+        if (wantCp) {
+            CpTouch.round(false); // the wrap has to be there before the iPhone connects
+        }
+        if (wantAa != aaWanted) {
+            aaWanted = wantAa;
+            synchronized (WAKE) {
+                screenCheckedAt = 0; // the screen counts again at once
+            }
+        }
         boolean otherLook = lm != AaDayNight.lookMode;
         AaDayNight.lookMode = lm;
         if (otherEdge && want && on) {
@@ -329,7 +364,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
                 t0 = System.currentTimeMillis();
             }
             log(cat("android auto touchpad cursor (mib-cluster-map): on, clock ", new java.util.Date()));
-            if (announced == 0) {
+            if (announced == 0 && wantAa) {
                 log("WARNING: the phone was told of no touchscreen at this start: taps are ignored until a reboot");
             }
             install();
@@ -339,7 +374,7 @@ public final class AaTouch implements Runnable, AaHmiJob {
         } else {
             on = false;
             synchronized (WAKE) {
-                onAA = false;
+                onAA = onCP = false;
                 wantPan = wantApply = gliding = false;
                 framePosted = 0;
                 lastUse = 0;
@@ -694,11 +729,16 @@ public final class AaTouch implements Runnable, AaHmiJob {
         } catch (Throwable ignored) {
             // as not shown
         }
-        boolean aaNow = screen == AaUnit.aaScreen() && phone == PHONE_AA;
-        boolean changed;
+        boolean main = screen == AaUnit.aaScreen();
+        // CarPlay only once its connection was told of a touchscreen: else the pad stays stock there
+        boolean cpNow = main && phone == PHONE_CP && cpWanted && CpTouch.announced;
+        boolean aaNow = main && phone == PHONE_AA && aaWanted || cpNow;
+        boolean changed, wasCp;
         synchronized (WAKE) {
-            changed = aaNow != onAA;
+            wasCp = onCP;
+            changed = aaNow != onAA || cpNow != onCP;
             onAA = aaNow;
+            onCP = cpNow;
             if (changed) {
                 if (aaNow) {
                     panAt = 0;
@@ -717,7 +757,8 @@ public final class AaTouch implements Runnable, AaHmiJob {
             }
         }
         if (changed) {
-            log(new StringBuffer(80).append("android auto screen: ").append(aaNow ? "up" : "left").append(" (screen ")
+            log(new StringBuffer(80).append(cpNow || !aaNow && wasCp ? "carplay screen: " : "android auto screen: ")
+                    .append(aaNow ? "up" : "left").append(" (screen ")
                     .append(screen).append(", phone ").append(phone).append(')').toString());
         }
         return aaNow;
@@ -968,28 +1009,47 @@ public final class AaTouch implements Runnable, AaHmiJob {
 
     /* A touchscreen press and release at x, y of the display. */
     private static void tap(int x, int y) {
-        if (tapFailed) {
+        boolean cp = cp();
+        if (cp ? cpFailed : tapFailed) {
             return;
         }
         try {
-            post(ACTION_DOWN, x, y);
-            post(ACTION_UP, x, y);
-            log(new StringBuffer(48).append("tap sent at ").append(x).append(' ').append(y).toString());
+            post(ACTION_DOWN, x, y, cp);
+            post(ACTION_UP, x, y, cp);
+            log(new StringBuffer(48).append(cp ? "carplay tap sent at " : "tap sent at ").append(x).append(' ')
+                    .append(y).toString());
         } catch (Throwable t) {
             Throwable c = t instanceof java.lang.reflect.InvocationTargetException
                     ? ((java.lang.reflect.InvocationTargetException) t).getTargetException() : t;
-            tapFailed = true;
-            log(cat("tap failed, no more taps until the next start: ", c));
+            if (cp) {
+                cpFailed = true;
+                log(cat("carplay tap failed, no more CarPlay taps or drags until the next start: ", c));
+            } else {
+                tapFailed = true;
+                log(cat("tap failed, no more taps until the next start: ", c));
+            }
+        }
+    }
+
+    /* Whether the cursor's screen is CarPlay's now. */
+    private static boolean cp() {
+        synchronized (WAKE) {
+            return onCP;
         }
     }
 
     /* The drag's finger, as a touchscreen's: down, moved, up (HMI thread). */
     private static void drag(int action, int x, int y) {
-        if (dragFailed || action != ACTION_DOWN && !dragOn) {
+        if (action != ACTION_DOWN && !dragOn) {
+            return;
+        }
+        boolean cp = action == ACTION_DOWN ? cp() : dragCp; // a drag ends on the phone it began on
+        if (cp ? cpFailed : dragFailed) {
             return;
         }
         try {
-            post(action, x, y);
+            post(action, x, y, cp);
+            dragCp = cp;
             dragLastX = x;
             dragLastY = y;
             if (action == ACTION_DOWN) {
@@ -1006,9 +1066,14 @@ public final class AaTouch implements Runnable, AaHmiJob {
         } catch (Throwable t) {
             Throwable c = t instanceof java.lang.reflect.InvocationTargetException
                     ? ((java.lang.reflect.InvocationTargetException) t).getTargetException() : t;
-            dragFailed = true;
+            if (cp) {
+                cpFailed = true;
+            } else {
+                dragFailed = true;
+            }
             dragOn = false;
-            log(cat("drag failed, no more drags until the next start: ", c));
+            log(cat(cp ? "carplay drag failed, no more CarPlay taps or drags until the next start: "
+                    : "drag failed, no more drags until the next start: ", c));
         }
     }
 
@@ -1020,6 +1085,17 @@ public final class AaTouch implements Runnable, AaHmiJob {
 
     /* An arrow for Android Auto's focus, pressed and released. */
     private static void arrow(int key) {
+        if (cp()) {
+            int b = key == 19 ? CP_UP : key == 20 ? CP_DOWN : key == 21 ? CP_LEFT : CP_RIGHT;
+            try {
+                CpTouch.button(b);
+                log(cat("carplay arrow sent, button ", new Integer(b)));
+            } catch (Throwable t) {
+                log(cat("carplay arrow failed: ", t instanceof java.lang.reflect.InvocationTargetException
+                        ? ((java.lang.reflect.InvocationTargetException) t).getTargetException() : t));
+            }
+            return;
+        }
         try {
             connect();
             postButton.invoke(aa, new Object[] {new Integer(key), new Integer(ACTION_DOWN)});
@@ -1046,7 +1122,11 @@ public final class AaTouch implements Runnable, AaHmiJob {
         }
     }
 
-    private static void post(int action, int x, int y) throws Exception {
+    private static void post(int action, int x, int y, boolean cp) throws Exception {
+        if (cp) {
+            CpTouch.touch(action == ACTION_UP ? 0 : 1, x, y); // CarPlay counts fingers: 0 is lifted
+            return;
+        }
         connect();
         Class tc = Class.forName("org.dsi.ifc.androidauto2.TouchEvent");
         Object ev = tc.getConstructor(new Class[] {Integer.TYPE, Integer.TYPE, Integer.TYPE})

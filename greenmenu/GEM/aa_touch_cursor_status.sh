@@ -36,6 +36,15 @@ if [ "`setting CLUSTERMAP_AA_TOUCH_CURSOR`" = 1 ]; then
 else
     echo "Cursor: OFF"
 fi
+if [ "`setting CLUSTERMAP_CP_TOUCH_CURSOR`" = 1 ]; then
+    if grep "carplay startService: .*touchscreen announced" "$f" >/dev/null 2>&1; then
+        echo "CarPlay cursor: ON; the iPhone was told of a touchscreen."
+    else
+        echo "CarPlay cursor: ON; not yet told to an iPhone: plug it in again."
+    fi
+else
+    echo "CarPlay cursor: OFF"
+fi
 if grep "announce: sent, touchscreen" "$f" >/dev/null 2>&1; then
     echo "The phone was told of a touchscreen: taps work."
 else

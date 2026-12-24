@@ -2,7 +2,9 @@
 
 Can the Android Auto touchpad cursor (`ClusterMapAaTouch.jar`, PR #334) work
 in CarPlay too? Studied on K3663 (`MHI2_ER_AU57x_K3663_1`, MU1425), the A6/A7
-C7.5. Not built yet.
+C7.5. Built (2026-12-24, `CpTouch`, `CLUSTERMAP_CP_TOUCH_CURSOR`) before the
+log-only drive, so the first CarPlay drive tests it and logs what the probe
+would have.
 
 **Answer: yes, it looks possible without replacing a stock class.** The
 cursor's drawing and pad handling carry over. Two things are new: telling

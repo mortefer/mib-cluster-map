@@ -2189,10 +2189,10 @@ fi
 # start; it is the same as stock and starts each feature jar beside it. The
 # feature jars (OWN_FEATURES: name, its settings joined by +, and jar)
 # replace no stock class:
-#   ClusterMapAaTouch.jar  the Android Auto touchpad cursor;
-#                          CLUSTERMAP_AA_TOUCH_CURSOR=1 (the start jar then
-#                          hands Android Auto the cursor's touchscreen), or
-#                          the test log CLUSTERMAP_AA_INPUT_LOG=1
+#   ClusterMapAaTouch.jar  the touchpad cursor; CLUSTERMAP_AA_TOUCH_CURSOR=1
+#                          (the start jar then hands Android Auto the
+#                          cursor's touchscreen), CLUSTERMAP_CP_TOUCH_CURSOR=1
+#                          (CarPlay's), or the test log CLUSTERMAP_AA_INPUT_LOG=1
 #   ClusterMapSoftkeys.jar the four soft keys around the knob as a D-pad,
 #                          in Android Auto and CarPlay;
 #                          CLUSTERMAP_SOFTKEY_DPAD=1
@@ -2208,7 +2208,7 @@ fi
 # P5098. VW, SEAT, Skoda and the older Audi firmwares have no such class;
 # any other build is skipped and the install says why.
 OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771 43229093 58125000"
-OWN_FEATURES="touch:CLUSTERMAP_AA_TOUCH_CURSOR+CLUSTERMAP_AA_INPUT_LOG:ClusterMapAaTouch.jar softkeys:CLUSTERMAP_SOFTKEY_DPAD:ClusterMapSoftkeys.jar"
+OWN_FEATURES="touch:CLUSTERMAP_AA_TOUCH_CURSOR+CLUSTERMAP_CP_TOUCH_CURSOR+CLUSTERMAP_AA_INPUT_LOG:ClusterMapAaTouch.jar softkeys:CLUSTERMAP_SOFTKEY_DPAD:ClusterMapSoftkeys.jar"
 OWN_LSD=`file_size /ifs/lsd.jxe`
 OWN_FITS=0
 for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
