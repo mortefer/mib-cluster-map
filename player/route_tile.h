@@ -79,9 +79,10 @@ struct RouteData {
     bool active;
     long leftS, destM;
     int thenType, thenExit, thenAngle, steps;
+    int destUnits;                      /* the phone's unit for destText (Android Auto's DistanceUnit) */
     char destText[ROUTE_TEXT], eta[ROUTE_TEXT];
 };
-static RouteData g_route = { false, -1, -1, -1, 0, 0, 0, "", "" };
+static RouteData g_route = { false, -1, -1, -1, 0, 0, 0, 0, "", "" };
 static bool g_routeHave = false, g_routeSample = false;
 static uint64_t g_routeReadUs = 0, g_routeSampledUs = 0;
 static unsigned g_routeTeal = 0;          /* RRGGBB read from the card, 0 = none */
@@ -307,12 +308,13 @@ static unsigned route_icon_for(int type, int angle) {
 
 /* ---- the picture -------------------------------------------------------- */
 
-/* Time left, short: "27m", "1h05m", "2h", "<1m" (the units drawn small). */
+/* Time left, short: "27min", "1h05m", "2h", "<1min" (the units drawn
+ * small; "min" alone, as "m" reads as metres; after the hours "m" is clear). */
 static void route_minutes(long s, char* out, size_t cap) {
     if (s < 0) { out[0] = '\0'; return; }
     long m = (s + 30) / 60;
-    if (m < 1) snprintf(out, cap, "<1m");
-    else if (m < 60) snprintf(out, cap, "%ldm", m);
+    if (m < 1) snprintf(out, cap, "<1min");
+    else if (m < 60) snprintf(out, cap, "%ldmin", m);
     else if (m % 60 == 0) snprintf(out, cap, "%ldh", m / 60);
     else snprintf(out, cap, "%ldh%02ldm", m / 60, m % 60);
 }
@@ -373,8 +375,28 @@ static float route_rich(float* ink, float* dim, int w, int h, const char* text, 
 }
 
 /* The distance left: the phone's own text, else from the metres. */
+/* The unit's short name for Android Auto's DistanceUnit (1 metres,
+ * 2 kilometres, 3 kilometres to a tenth, 4 and 5 miles, 6 feet, 7 yards). */
+static const char* route_unit_name(int u) {
+    switch (u) {
+    case 1: return "m";
+    case 2: case 3: return "km";
+    case 4: case 5: return "mi";
+    case 6: return "ft";
+    case 7: return "yd";
+    default: return "";
+    }
+}
+
+/* The distance left: the phone's own text, with its unit when the phone
+ * sends the number alone ("18" and unit 2: "18 km"), else from metres. */
 static void route_distance(const RouteData& d, char* out, size_t cap) {
-    if (d.destText[0]) snprintf(out, cap, "%s", d.destText);
+    bool letters = false;
+    for (const char* c = d.destText; *c; ++c)
+        if ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (unsigned char)*c >= 0x80) letters = true;
+    const char* unit = route_unit_name(d.destUnits);
+    if (d.destText[0] && !letters && unit[0]) snprintf(out, cap, "%s %s", d.destText, unit);
+    else if (d.destText[0]) snprintf(out, cap, "%s", d.destText);
     else if (d.destM < 0) out[0] = '\0';
     else if (d.destM < 1000) snprintf(out, cap, "%ld m", d.destM);
     else if (d.destM < 10000) snprintf(out, cap, "%ld.%ld km", d.destM / 1000, d.destM % 1000 / 100);
@@ -503,7 +525,7 @@ static bool route_parse(RouteData* d) {
     if (!f) return false;
     char line[256];
     long seq = -1, end = -2;
-    RouteData r = { false, -1, -1, -1, 0, 0, 0, "", "" };
+    RouteData r = { false, -1, -1, -1, 0, 0, 0, 0, "", "" };
     while (fgets(line, sizeof line, f)) {
         char* eq = strchr(line, '=');
         if (!eq) continue;
@@ -516,6 +538,7 @@ static bool route_parse(RouteData* d) {
         else if (strcmp(line, "active") == 0) r.active = atoi(v) == 1;
         else if (strcmp(line, "left_s") == 0) r.leftS = atol(v);
         else if (strcmp(line, "dest_m") == 0) r.destM = atol(v);
+        else if (strcmp(line, "dest_units") == 0) r.destUnits = atoi(v);
         else if (strcmp(line, "dest_text") == 0) snprintf(r.destText, sizeof r.destText, "%s", v);
         else if (strcmp(line, "eta") == 0) snprintf(r.eta, sizeof r.eta, "%s", v);
         else if (strcmp(line, "steps") == 0) r.steps = atoi(v);
@@ -561,8 +584,8 @@ static void route_read(uint64_t nowUs) {
         return;
     }
     if (!had || d.thenType != g_route.thenType || strcmp(d.eta, g_route.eta) != 0)
-        LOG("route tile: route data: %ld s left, %s (%ld m), arrival \"%s\", %d steps, then type %d exit %d angle %d",
-            d.leftS, d.destText, d.destM, d.eta, d.steps, d.thenType, d.thenExit, d.thenAngle);
+        LOG("route tile: route data: %ld s left, %s unit %d (%ld m), arrival \"%s\", %d steps, then type %d exit %d angle %d",
+            d.leftS, d.destText, d.destUnits, d.destM, d.eta, d.steps, d.thenType, d.thenExit, d.thenAngle);
     g_route = d;
     g_routeHave = true;
 }

@@ -52,7 +52,9 @@ C7.5, joined to the card's right edge, only the outer corners rounded.
 
 - Numbers in Roboto Condensed Bold, white; units ("m", "h", "km", a time
   zone, "PM") 62% of that and in Google's grey #9AA0A6; time left as
-  "27m", "1h05m", "2h", "<1m". Each line centred, shrunk to fit if needed.
+  "27min", "1h05m", "2h", "<1min" ("min" alone, as "m" reads as metres). The
+  distance is the phone's text, with its unit added when the phone sends
+  the number alone ("18" with unit 2 is "18 km"). Each line centred, shrunk to fit if needed.
 - No next step: no header, the two lines in the middle of the tile.
 - Day look: the teal is read from the picture, so it follows Google's
   colours. The strip is near-black at night and white by day (numbers
