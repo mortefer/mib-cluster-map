@@ -60,6 +60,8 @@ C7.5, joined to the card's right edge, only the outer corners rounded.
 - Fixed height (the knob's size), all four corners rounded: Google's card
   grows with lanes and a second line, and following it was dropped
   (2026-12-24) as the tile then had nothing more to show.
+- A soft dark shadow round it (4 px, a pixel lower than the box), day and
+  night, so it sits above Google's card.
 - Day look: the teal is read from the picture, so it follows Google's
   colours. The strip is near-black at night and white by day (numbers
   #202124, units #5F6368), switched by the map's brightness under the card

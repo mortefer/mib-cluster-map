@@ -494,6 +494,21 @@ static void route_distance(const RouteData& d, char* out, size_t cap) {
     else snprintf(out, cap, "%ld km", (d.destM + 500) / 1000);
 }
 
+/* How far (fx, fy) is outside a w x h box with corners rounded by radius r
+ * (negative inside). */
+static float route_box_distance(float fx, float fy, int w, int h, float r) {
+    float dx = fabsf(fx - w * 0.5f) - (w * 0.5f - r), dy = fabsf(fy - h * 0.5f) - (h * 0.5f - r);
+    float ox = dx > 0.0f ? dx : 0.0f, oy = dy > 0.0f ? dy : 0.0f;
+    float in = dx > dy ? dx : dy;
+    return sqrtf(ox * ox + oy * oy) + (in < 0.0f ? in : 0.0f) - r;
+}
+
+/* The shadow round the tile, so it sits above Google's card: its width in
+ * px, how much lower than the box it falls, and its darkness at the edge. */
+#define ROUTE_SHADOW 4
+#define ROUTE_SHADOW_DROP 1.0f
+#define ROUTE_SHADOW_ALPHA 0.45f
+
 /* Inside a w x h box with all four corners rounded by radius r: coverage
  * 0..1 at pixel centre (fx, fy). */
 static float route_shape(float fx, float fy, int w, int h, float r) {
@@ -588,8 +603,30 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
             p[3] = (unsigned char)(a * 255.0f + 0.5f);
         }
     }
+    /* The shadow: the picture with ROUTE_SHADOW px all round, a soft dark
+     * shadow under the box (a little lower than it), the box over it. */
+    const int m = ROUTE_SHADOW, W = w + 2 * m, H = h + 2 * m;
+    unsigned char* sh = (unsigned char*)calloc((size_t)W * H * 4, 1);
+    if (!sh) { free(px); free(ink); free(dim); return false; }
+    for (int yy = 0; yy < H; ++yy) {
+        for (int xx = 0; xx < W; ++xx) {
+            float dist = route_box_distance(xx - m + 0.5f, yy - m + 0.5f - ROUTE_SHADOW_DROP, w, h, r);
+            float t = 1.0f - badge_clamp01(dist / (float)m);
+            float sa = ROUTE_SHADOW_ALPHA * t * t;
+            unsigned char* q = sh + ((size_t)yy * W + xx) * 4;
+            int ix = xx - m, iy = yy - m;
+            const unsigned char* p = (ix >= 0 && iy >= 0 && ix < w && iy < h) ? px + ((size_t)iy * w + ix) * 4 : NULL;
+            float a = p ? p[3] / 255.0f : 0.0f;
+            /* the box over its shadow (black), as non-premultiplied colour */
+            float oa = a + sa * (1.0f - a);
+            for (int c = 0; c < 3; ++c)
+                q[c] = oa > 0.0f ? (unsigned char)((p ? p[c] : 0) * a / oa + 0.5f) : 0;
+            q[3] = (unsigned char)(oa * 255.0f + 0.5f);
+        }
+    }
     if (g_routeTex) glDeleteTextures(1, &g_routeTex);
-    g_routeTex = splash_texture(w, h, px);
+    g_routeTex = splash_texture(W, H, sh);
+    free(sh);
     free(px);
     free(ink);
     free(dim);
@@ -906,7 +943,8 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnableVertexAttribArray(g_splashPos);
     glEnableVertexAttribArray(g_splashUv);
-    splash_quad(x0, y0, x0 + width, y0 + size, winW, winH, g_routeTex, 1, 1, 1, 1);
+    splash_quad(x0 - ROUTE_SHADOW, y0 - ROUTE_SHADOW, x0 + width + ROUTE_SHADOW, y0 + size + ROUTE_SHADOW,
+                winW, winH, g_routeTex, 1, 1, 1, 1);
     glDisableVertexAttribArray(g_splashPos);
     glDisableVertexAttribArray(g_splashUv);
     glDisable(GL_BLEND);
