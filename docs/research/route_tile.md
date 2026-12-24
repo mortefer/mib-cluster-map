@@ -206,6 +206,19 @@ Why 1.7, not 1.6 (from the firmware in `Trains`):
   REROUTING status), no 1.6 schema is at hand, and Google's DHU negotiates
   1.7. The map was shown at every version from 1.2 to 1.7 (#4).
 
+The destination's time zone: the phone's arrival is the destination's
+clock ("21:16") without its zone, which Google adds on its own screen
+("21:16 GMT+1"). The unit's system clock starts at 1 January on every boot,
+so `CarClock` (ClusterMapSpeed.jar) reads the car's clock from
+DSICarTimeUnitsLanguage (attribute 3, ClockTime with its timeZone and
+summerTime; the same on all 67 indexed trains) and writes
+`/tmp/clustermap-clock.state` ("h m s zone summer at", at = the unit's clock
+in ms). The tile adds the car's time now to the seconds left; a difference
+from the phone's arrival of whole quarter hours (within 3 minutes) is the
+destination's zone, shown after the arrival as "GMT+1" (our offset:
+timeZone, plus an hour in summer time; the car's log lines show its values).
+Same zone, no clock, or an arrival with its own zone: as the phone sends it.
+
 Distance and time format: from the phone's own values (its units come with
 them); hours from 60 min on; distances below 1 km (or 0.5 mi) in m (yd/ft
 as the phone sends).

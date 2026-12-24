@@ -308,6 +308,97 @@ static unsigned route_icon_for(int type, int angle) {
 
 /* ---- the picture -------------------------------------------------------- */
 
+/* ---- the destination's time zone --------------------------------------- */
+
+/* The phone's arrival is the destination's clock ("21:16") without its zone.
+ * The car's clock (CarClock in ClusterMapSpeed.jar, ROUTE_CLOCK: "h m s zone
+ * summer at", at = the unit's own clock in ms when the car said it) plus
+ * the seconds left is the arrival on our clock; a difference of whole
+ * quarter hours is the destination's zone: "21:16 GMT+1". */
+#define ROUTE_CLOCK "/tmp/clustermap-clock.state"
+
+/* Minutes of the day in "21:16", "9:16 PM", "9:16 AM"; -1 if not a bare clock
+ * (letters other than AM/PM: the phone gave its own zone). */
+static int route_eta_minutes(const char* e) {
+    int h = 0, m = 0, n = 0;
+    if (sscanf(e, "%d:%d%n", &h, &m, &n) < 2 || h < 0 || h > 23 || m < 0 || m > 59) return -1;
+    const char* r = e + n;
+    while (*r == ' ') ++r;
+    if (*r) {
+        bool pm = (r[0] == 'P' || r[0] == 'p'), am = (r[0] == 'A' || r[0] == 'a');
+        if (!(pm || am) || !(r[1] == 'M' || r[1] == 'm') || r[2]) return -1;
+        if (h < 1 || h > 12) return -1;
+        h = h % 12 + (pm ? 12 : 0);
+    }
+    return h * 60 + m;
+}
+
+/* The car's clock: its minutes of the day now and its offset from GMT in
+ * minutes. False without a recent reading. */
+static bool route_car_clock(int* nowMin, int* offsetMin) {
+    static uint64_t s_readUs = 0;
+    static bool s_ok = false;
+    static long s_daySec = 0, s_offset = 0;
+    static long long s_atMs = 0;
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    long long wallMs = (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+    uint64_t now = (uint64_t)wallMs * 1000ULL;
+    if (s_readUs == 0 || now - s_readUs > 5000000ULL || now < s_readUs) {
+        s_readUs = now;
+        int h, m, sec, summer;
+        float zone;
+        long long at;
+        FILE* f = fopen(ROUTE_CLOCK, "r");
+        bool ok = f && fscanf(f, "%d %d %d %f %d %lld", &h, &m, &sec, &zone, &summer, &at) == 6 &&
+                  h >= 0 && h < 24 && m >= 0 && m < 60 && zone > -14.5f && zone < 14.5f;
+        if (f) fclose(f);
+        if (ok) {
+            s_daySec = h * 3600L + m * 60L + sec;
+            s_offset = lroundf(zone * 60.0f) + (summer ? 60 : 0);
+            s_atMs = at;
+        }
+        if (ok != s_ok)
+            LOG("route tile: car clock %s", ok ? "read (for the destination's time zone)" : "not there (no zone shown)");
+        s_ok = ok;
+    }
+    if (!s_ok) return false;
+    long long day = (s_daySec * 1000LL + (wallMs - s_atMs)) / 1000LL;
+    day %= 86400LL;
+    if (day < 0) day += 86400LL;
+    *nowMin = (int)(day / 60);
+    *offsetMin = (int)s_offset;
+    return true;
+}
+
+/* Adds " GMT+1" to the arrival when the destination's clock is not ours. */
+static void route_zone(const RouteData& d, char* eta, size_t cap) {
+    static int s_logged = 0x7fffffff;
+    int etaMin = route_eta_minutes(d.eta), nowMin = 0, offset = 0;
+    if (etaMin < 0 || d.leftS < 0 || !route_car_clock(&nowMin, &offset)) return;
+    int ours = (int)((nowMin + (d.leftS + 30) / 60) % 1440);
+    int diff = etaMin - ours;
+    while (diff > 720) diff -= 1440;
+    while (diff <= -720) diff += 1440;
+    int q = (diff >= 0 ? diff + 7 : diff - 7) / 15 * 15;   /* the nearest quarter hour */
+    if (abs(diff - q) > 3 || q == 0) {                       /* our zone, or not a zone's step */
+        if (s_logged != 0) LOG("route tile: arrival %s, ours %02d:%02d: our time zone", d.eta, ours / 60, ours % 60);
+        s_logged = 0;
+        return;
+    }
+    int z = offset + q, a = z < 0 ? -z : z;
+    char tag[16];
+    if (a % 60) snprintf(tag, sizeof tag, " GMT%c%d:%02d", z < 0 ? '-' : '+', a / 60, a % 60);
+    else if (a) snprintf(tag, sizeof tag, " GMT%c%d", z < 0 ? '-' : '+', a / 60);
+    else snprintf(tag, sizeof tag, " GMT");
+    if (s_logged != z)
+        LOG("route tile: arrival %s, ours %02d:%02d, %+d min: the destination is on%s (ours GMT%+d min)",
+            d.eta, ours / 60, ours % 60, q, tag, offset);
+    s_logged = z;
+    size_t n = strlen(eta);
+    if (n + strlen(tag) < cap) snprintf(eta + n, cap - n, "%s", tag);
+}
+
 /* Time left, short: "27min", "1h05m", "2h", "<1min" (the units drawn
  * small; "min" alone, as "m" reads as metres; after the hours "m" is clear). */
 static void route_minutes(long s, char* out, size_t cap) {
@@ -790,6 +881,7 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
     route_minutes(d.leftS, l1, sizeof l1);
     route_distance(d, l2, sizeof l2);
     snprintf(l3, sizeof l3, "%s", d.eta);
+    if (!sample) route_zone(d, l3, sizeof l3);
     bool withThen = d.thenType > 0;
     if (!withThen && !l1[0] && !l2[0] && !l3[0]) { s_why = 4; return; }
     if (s_why != 0) LOG("route tile: shown%s", sample ? " (sample text, placing)" : "");

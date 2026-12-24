@@ -118,6 +118,7 @@ public final class StreetLabel implements Runnable, InvocationHandler {
                     log(SpeedBadge.cat("street label (mib-cluster-map): ", m));
                     mode = m;
                 }
+                CarClock.poll();
                 Object cs = clusterService();
                 Object km = cs == null ? null : field(cs, "komoManager");
                 if (km == null) {
