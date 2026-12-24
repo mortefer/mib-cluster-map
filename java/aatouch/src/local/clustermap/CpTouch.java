@@ -17,7 +17,9 @@ import java.util.List;
  *     IContext is not an OSGi service on K3663 (input logs of drives
  *     21-23), so it is taken from the controller's own DSI listener
  *     (CarplayDSILifecycleController$DSICarplayListenerImpl, field context),
- *     which is registered in OSGi under org.dsi.ifc.carplay.DSICarplayListener.
+ *     which stock registers in OSGi as org.dsi.ifc.base.DSIListener with
+ *     DEVICE_NAME=org.dsi.ifc.carplay.DSICarplayListener (drive 24: none
+ *     under the interface's own name).
  *     The controller's fields are logged once, for trains where they are
  *     named otherwise;
  *  2. its DSICarplaySafeProxy's service field (dsi, volatile, not final) is
@@ -47,6 +49,7 @@ public final class CpTouch implements InvocationHandler {
     private static final String CONTROLLER = "de.audi.app.terminalmode.dsi.carplay.CarplayDSILifecycleController";
     private static final String DSI = "org.dsi.ifc.carplay.DSICarplay";
     private static final String LISTENER = "org.dsi.ifc.carplay.DSICarplayListener";
+    private static final String DSI_LISTENER = "org.dsi.ifc.base.DSIListener";
     private static final int POST_LINES = 200, TOUCH_HIGH = 4, SOURCE_TOUCHSCREEN = 1;
     private static final int STATE_PRESSED = 0, STATE_RELEASED = 1;
     private static final Object LOCK = new Object();
@@ -167,7 +170,11 @@ public final class CpTouch implements InvocationHandler {
         }
     }
 
-    /* The IContext the controller's DSI listener holds; listenerNames says what was registered. */
+    /* The IContext the controller's DSI listener holds; listenerNames says
+       what was looked at. Stock's ServiceManagerImpl.registerDSIListener puts
+       a listener in OSGi as org.dsi.ifc.base.DSIListener, with its interface
+       in the property DEVICE_NAME, and maybe wrapped in a logging decorator
+       (which keeps it in a field: wrappee). */
     private static Object contextFromListener() throws Exception {
         Object fw = AaUnit.framework();
         Object bc = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
@@ -178,23 +185,66 @@ public final class CpTouch implements InvocationHandler {
         }
         Class bcc = Class.forName("org.osgi.framework.BundleContext");
         Class str = Class.forName("java.lang.String");
-        Object refs = bcc.getMethod("getServiceReferences", new Class[] {str, str})
-                .invoke(bc, new Object[] {LISTENER, null});
+        Method refsOf = bcc.getMethod("getServiceReferences", new Class[] {str, str});
+        Object refs = refsOf.invoke(bc, new Object[] {DSI_LISTENER, "(DEVICE_NAME=" + LISTENER + ")"});
+        String how = "by DEVICE_NAME";
+        if (refs == null || Array.getLength(refs) == 0) {
+            refs = refsOf.invoke(bc, new Object[] {DSI_LISTENER, null}); // every DSI listener, looked into
+            how = "all DSI listeners";
+        }
         int n = refs == null ? 0 : Array.getLength(refs);
         Method get = bcc.getMethod("getService", new Class[] {Class.forName("org.osgi.framework.ServiceReference")});
-        StringBuffer names = new StringBuffer(160).append(n).append(':');
+        StringBuffer names = new StringBuffer(160).append(how).append(", ").append(n).append(':');
         Object context = null;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < n && context == null; i++) {
             Object l = get.invoke(bc, new Object[] {Array.get(refs, i)});
-            String name = l == null ? "null" : l.getClass().getName();
-            names.append(' ').append(name);
-            if (context == null && name.equals(CONTROLLER + "$DSICarplayListenerImpl")) {
-                Field f = field(l.getClass(), "context");
-                context = f == null ? null : f.get(l);
+            Object impl = unwrap(l, 3);
+            if (n <= 8 || impl != null) {
+                names.append(' ').append(l == null ? "null" : l.getClass().getName());
+            }
+            if (impl != null) {
+                Field f = field(impl.getClass(), "context");
+                context = f == null ? null : f.get(impl);
+                names.append(context == null ? " (impl, no context)" : " (impl)");
             }
         }
         listenerNames = names.toString();
         return context;
+    }
+
+    /* The controller's listener itself, or the one a decorator keeps in one of its fields. */
+    private static Object unwrap(Object o, int depth) {
+        if (o == null) {
+            return null;
+        }
+        if (o.getClass().getName().equals(CONTROLLER + "$DSICarplayListenerImpl")) {
+            return o;
+        }
+        if (depth == 0) {
+            return null;
+        }
+        for (Class k = o.getClass(); k != null && !"java.lang.Object".equals(k.getName()); k = k.getSuperclass()) {
+            Field[] fs = k.getDeclaredFields();
+            for (int i = 0; i < fs.length; i++) {
+                if (fs[i].getType().isPrimitive() || java.lang.reflect.Modifier.isStatic(fs[i].getModifiers())) {
+                    continue;
+                }
+                try {
+                    fs[i].setAccessible(true);
+                    Object v = fs[i].get(o);
+                    if (v != null && v != o && v.getClass().getName().indexOf("Listener") >= 0
+                            || v != null && v.getClass().getName().indexOf("Decorator") >= 0) {
+                        Object r = unwrap(v, depth - 1);
+                        if (r != null) {
+                            return r;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // not readable: the next field
+                }
+            }
+        }
+        return null;
     }
 
     /* The proxy's service field set to ours, when it holds a stock one. */
