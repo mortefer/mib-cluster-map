@@ -16,8 +16,12 @@ import java.util.List;
  *  1. the screen id and the phone kind (choice model 1122, 2 = Android
  *     Auto), when they change, so the CarPlay screen's numbers are known;
  *  2. the CarPlay controller (CarplayDSILifecycleController), found as the
- *     terminal app's diagnosis command provider under id 0 (IContext, an
- *     OSGi service); its fields are logged once, for trains where they are
+ *     terminal app's diagnosis command provider under id 0. The terminal
+ *     app's IContext is not an OSGi service on K3663 (input logs of drives
+ *     21-23), so it is taken from the controller's own DSI listener
+ *     (CarplayDSILifecycleController$DSICarplayListenerImpl, field context),
+ *     which is registered in OSGi under org.dsi.ifc.carplay.DSICarplayListener.
+ *     The controller's fields are logged once, for trains where they are
  *     named otherwise;
  *  3. its DSICarplaySafeProxy's service field (dsi, volatile, not final) is
  *     set to a Proxy of org.dsi.ifc.carplay.DSICarplay that hands every call
@@ -36,13 +40,14 @@ import java.util.List;
 public final class CpTouchProbe implements InvocationHandler {
     private static final String CONTROLLER = "de.audi.app.terminalmode.dsi.carplay.CarplayDSILifecycleController";
     private static final String DSI = "org.dsi.ifc.carplay.DSICarplay";
+    private static final String LISTENER = "org.dsi.ifc.carplay.DSICarplayListener";
     private static final int POST_LINES = 200;
 
     private static int lastScreen = -2, lastPhone = -2;
     private static Object controller, proxyHolder;
     private static Field dsiField;
     private static Object wrapper, wrapped;
-    private static String lastFind;
+    private static String lastFind, listenerNames = "(none looked up)";
     private static boolean fieldsLogged, noField;
     private static int posts;
 
@@ -103,9 +108,12 @@ public final class CpTouchProbe implements InvocationHandler {
             return;
         }
         Object c = AaInputLog.service("de.audi.app.terminalmode.IContext");
+        if (c == null) {
+            c = contextFromListener();
+        }
         String s;
         if (c == null) {
-            s = "carplay controller: no IContext";
+            s = cat("carplay controller: no IContext; carplay listeners ", listenerNames);
         } else {
             Object dm = Class.forName("de.audi.app.terminalmode.IContext")
                     .getMethod("getDiagnosisManager", new Class[0]).invoke(c, new Object[0]);
@@ -136,6 +144,36 @@ public final class CpTouchProbe implements InvocationHandler {
             fieldsLogged = true;
             logFields("carplay controller fields:", controller.getClass());
         }
+    }
+
+    /* The IContext the controller's DSI listener holds; listenerNames says what was registered. */
+    private static Object contextFromListener() throws Exception {
+        Object fw = AaUnit.framework();
+        Object bc = fw == null ? null : Class.forName("de.audi.atip.base.IFrameworkAccess")
+                .getMethod("getBundleCxt", new Class[0]).invoke(fw, new Object[0]);
+        if (bc == null) {
+            listenerNames = "(no bundle context)";
+            return null;
+        }
+        Class bcc = Class.forName("org.osgi.framework.BundleContext");
+        Class str = Class.forName("java.lang.String");
+        Object refs = bcc.getMethod("getServiceReferences", new Class[] {str, str})
+                .invoke(bc, new Object[] {LISTENER, null});
+        int n = refs == null ? 0 : java.lang.reflect.Array.getLength(refs);
+        Method get = bcc.getMethod("getService", new Class[] {Class.forName("org.osgi.framework.ServiceReference")});
+        StringBuffer names = new StringBuffer(160).append(n).append(':');
+        Object context = null;
+        for (int i = 0; i < n; i++) {
+            Object l = get.invoke(bc, new Object[] {java.lang.reflect.Array.get(refs, i)});
+            String name = l == null ? "null" : l.getClass().getName();
+            names.append(' ').append(name);
+            if (context == null && name.equals(CONTROLLER + "$DSICarplayListenerImpl")) {
+                Field f = field(l.getClass(), "context");
+                context = f == null ? null : f.get(l);
+            }
+        }
+        listenerNames = names.toString();
+        return context;
     }
 
     /* The proxy's service field set to ours, when it holds a stock one. */
