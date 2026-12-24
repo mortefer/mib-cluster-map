@@ -353,6 +353,12 @@ package() {
   c++ -std=c++11 -O1 "$ROOT/tests/speed_badge_test.cc" -o "$ROOT/build/speed_badge_test" &&
      ( T=$(mktemp -d) && cd "$T" && "$ROOT/build/speed_badge_test" >/dev/null; r=$?; rm -rf "$T"; exit $r ) ||
      { echo "REJECTED: tests/speed_badge_test.cc failed"; exit 1; }
+  # The route tile's place and when it shows (player/route_tile.h): beside
+  # the C7.5's card, under the A3's Sport card, CLUSTERMAP_ROUTE_TILE_VIEW.
+  # It writes the tile's /tmp files, so it runs in a folder of its own.
+  c++ -std=c++11 -O1 "$ROOT/tests/route_tile_test.cc" -o "$ROOT/build/route_tile_test" &&
+     ( T=$(mktemp -d) && cd "$T" && "$ROOT/build/route_tile_test" >/dev/null; r=$?; rm -rf "$T"; exit $r ) ||
+     { echo "REJECTED: tests/route_tile_test.cc failed"; exit 1; }
   bad=$(perl -ne 'if (/\r|[^\x00-\x7F]/) { print "$ARGV\n"; close ARGV }' "$D"/*.sh "$D"/scripts/*.sh "$D"/GEM/*.sh "$D"/final/*.sh "$D"/carplay/*.sh "$S"/Custom/GreenMenu/*.esd "$D"/gal_dualscreen.conf | sort -u)
   [ -z "$bad" ] || { echo "REJECTED: CR or non-ASCII in: $bad"; exit 1; }
   (cd "$D" && shasum -a 256 libgal_hook.so stream-player profile_check hwcheck/nvprobe hwcheck/clip_800x480.h264 profiles.conf lib/libdmdt_flush.so carplay/libcarplay_cluster.so carplay/carplay_cover carplay/ClusterMapWheelZoom.jar carplay/ClusterMapNavAsiaZoom.jar carplay/ClusterMapVWWheelZoom.jar carplay/ClusterMapGfxKeep.jar carplay/ClusterMapStart.jar carplay/ClusterMapSpeed.jar carplay/AAcoverart_hook.jar carplay/VCViewSwitch.jar carplay/A3JavaBootstrap.jar > SHA256SUMS.txt)

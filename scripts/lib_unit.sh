@@ -27,6 +27,14 @@ train_c75()
     esac
     return 1
 }
+# route_tile_train <profiles.conf> <train>: the route tile may be on here:
+# the A6/A7 C7.5, or a train whose line says "routesport" (the A3 8V, its
+# Virtual Cockpit's Sport view only).
+route_tile_train()
+{
+    train_c75 "$2" && return 0
+    train_has "$1" "$2" routesport
+}
 carplay_checked()
 {
     while read -r KEY SUB SIZE REST; do

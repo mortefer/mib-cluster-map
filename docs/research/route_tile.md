@@ -93,8 +93,20 @@ C7.5, joined to the card's right edge, only the outer corners rounded.
 - The hook takes only `GAL_` settings into its environment, so the route
   file is switched by `GAL_NAV_ROUTE_STATE=1`, which the install and the
   menu's ON set with the tile (the first drive had the tile on and no file).
-- Only on the A6/A7 C7.5 for now, with full frame or without: the install
-  turns the line off on any other train and the green menu's switch refuses.
+- Only on the A6/A7 C7.5 for now, with full frame or without, and on a
+  `routesport` train (the A3 8V, P5089): the install turns the line off on
+  any other train and the green menu's switch refuses.
+- The A3 8V (#329): its Virtual Cockpit's Large view gives Google room for
+  the time, distance and arrival under the card; the Sport view (the map a
+  strip left of the dial) does not. `CLUSTERMAP_ROUTE_TILE_VIEW=sport` (set
+  there by the install and the switch) shows the tile only while the hook's
+  last view sent to the phone is `sport` (`/tmp/clustermap-view`, written by
+  src/gal_hook.c on every switch and at start). Its place for the 1440x455
+  window hangs under the card's left end, touching it and a little further
+  left; the card's colour is read just above the tile, the map's brightness
+  under the tile only (across the window it would read the dial). From a
+  video, not car-tested; it needs `GAL_PLAYER_NVSS_DIRECT=0` there (the
+  hardware decoder at 1080p), which the switch sets and the install names.
 - Not on CarPlay (no route data from the phone this way).
 - Hidden 10 s after the last route data (the route ended or the phone went).
 

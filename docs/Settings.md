@@ -219,8 +219,12 @@ turn after the next on the card's teal (when the phone sends one), and on a
 dark strip the time left, the distance left and the arrival time, as Google
 draws them under the card when it has room. During an Android Auto route
 only, with full frame or without. Only on the A6/A7 C7.5 for now (the
-`AU57x` trains and the Taiwanese `AUG11` ones): on any other car the install
-turns it off and the green menu's switch refuses. The phone sends this data
+`AU57x` trains and the Taiwanese `AUG11` ones) and, not car-tested yet, the
+Audi A3 8V (`routesport` in profiles.conf, P5089) in its Virtual Cockpit's
+Sport view, where Google's card shrinks to the turn and leaves the time
+out (#329): there the tile hangs under the card's left end and the install
+and the switch add `CLUSTERMAP_ROUTE_TILE_VIEW=sport`. On any other car the
+install turns it off and the green menu's switch refuses. The phone sends this data
 only from Android Auto 1.6, so with the tile on the unit claims 1.7
 (`GAL_DUALSCREEN_AAP_MINOR=7`, from the next start): the install does this
 in its settings copy, and the green menu's switch does it with a mark so OFF
@@ -241,7 +245,13 @@ status. Every save adds a line to `ClusterMap/run_logs/route_tile_places.txt`.
 - `CLUSTERMAP_ROUTE_TILE_LEFT`, `_RIGHT`, `_TOP`, `_BOTTOM`: gaps as the
   speed badge's; -1 = the place's. The 800x298 Audi MOST cockpit (A6/A7
   C7.5) starts it at 585 from the left, 10 from the top, 66 high, joined to
-  the card as measured on a photo; any other window top right.
+  the card as measured on a photo; the A3 8V's 1440x455 at 24 from the
+  left, 182 from the top, 98 high, under the Sport view's card (from a
+  video); any other window top right.
+- `CLUSTERMAP_ROUTE_TILE_VIEW`: `classic`, `large` or `sport`: the tile
+  only while the cockpit shows that view (the view the hook last sent the
+  phone, with `GAL_SECONDARY_LARGE_INSETS` / `_SPORT_INSETS` set; the hook
+  writes it to `/tmp/clustermap-view`); `any` or unset = every view.
 
 </details>
 

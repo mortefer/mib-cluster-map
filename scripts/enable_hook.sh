@@ -923,20 +923,38 @@ fi
 # the route's time, distance and arrival only from Android Auto 1.6, and the
 # hook reads the 1.7 schema, so the settings copy claims 1.7 where the owner's
 # line is lower (the card's file is not changed). Only on the A6/A7 C7.5
-# (train_c75, scripts/lib_unit.sh), with full frame or without: elsewhere the
+# (train_c75, scripts/lib_unit.sh), with full frame or without, and on a
+# "routesport" train (the A3 8V), in its Sport view only: elsewhere the
 # copy's line is turned to 0 and the version stays as written.
 ROUTE_TILE=`sed -n 's/^CLUSTERMAP_ROUTE_TILE=\([01]\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | tail -1`
 if [ "$ROUTE_TILE" = 1 ]; then
-    if ! train_c75 "$TRAIN"; then
+    if ! route_tile_train "$PROFILES" "$TRAIN"; then
         if sed -e 's/^CLUSTERMAP_ROUTE_TILE=1[ 	]*$/CLUSTERMAP_ROUTE_TILE=0/' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" \
                 > "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
            mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
-            echo "Route tile: only on the Audi A6/A7 C7.5 for now, not on $TRAIN; turned off, and the protocol version is not changed."
+            echo "Route tile: only on the Audi A6/A7 C7.5 and the A3 8V's Sport view for now, not on $TRAIN; turned off, and the protocol version is not changed."
         else
             rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
-            echo "WARNING: could not turn the route tile off on $TRAIN (it is only for the A6/A7 C7.5); the protocol version is not changed." >&2
+            echo "WARNING: could not turn the route tile off on $TRAIN (it is only for the A6/A7 C7.5 and the A3 8V); the protocol version is not changed." >&2
         fi
     else
+        # The A3 8V: Google's card leaves the time out only in the Sport view,
+        # so the tile is for that view unless the owner chose one.
+        if ! train_c75 "$TRAIN" &&
+           ! grep -q '^[ 	]*CLUSTERMAP_ROUTE_TILE_VIEW[ 	]*=' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null; then
+            if cp "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+               echo "CLUSTERMAP_ROUTE_TILE_VIEW=sport" >> "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" &&
+               mv "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new" "$PRELOAD_WRITE_DIR/gal_dualscreen.conf"; then
+                echo "Route tile: in the Sport view only (CLUSTERMAP_ROUTE_TILE_VIEW=sport); it follows the views set by GAL_SECONDARY_SPORT_INSETS."
+            else
+                rm -f "$PRELOAD_WRITE_DIR/gal_dualscreen.conf.new"
+                echo "WARNING: could not set CLUSTERMAP_ROUTE_TILE_VIEW=sport; the tile shows in every view." >&2
+            fi
+        fi
+        if train_has "$PROFILES" "$TRAIN" hwdecode &&
+           ! grep -q '^GAL_PLAYER_NVSS_DIRECT=0[ 	]*$' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null; then
+            echo "Route tile: with the hardware decoder drawing straight to the cockpit there is no tile; GAL_PLAYER_NVSS_DIRECT=0 (or the green menu's route tile ON) has it decode into memory so the tile can be drawn."
+        fi
         RT_MINOR=`sed -n 's/^GAL_DUALSCREEN_AAP_MINOR=\([0-9]*\)[ 	]*$/\1/p' "$PRELOAD_WRITE_DIR/gal_dualscreen.conf" 2>/dev/null | head -1`
         if [ -n "$AAP_MINOR" ]; then
             echo "Route tile: on; the protocol version is the --aap-minor given ($AAP_MINOR)."

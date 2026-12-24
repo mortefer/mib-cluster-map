@@ -188,6 +188,19 @@ static unsigned g_view_ins[VIEW_COUNT][4];  /* as sent: translated */
 static int g_view_default = VIEW_CLASSIC;
 /* How GAL_SECONDARY_INSETS was translated at init, for the view insets. */
 static enum { INSETS_AS_IS = 0, INSETS_FULL_FRAME, INSETS_HD } g_insets_xform;
+
+/* The view the phone was last sent, for the player's route tile
+ * (CLUSTERMAP_ROUTE_TILE_VIEW, player/route_tile.h): one line, written in
+ * place (/tmp cannot rename on the units). /tmp/gal_view is the request and
+ * is removed once read; this one stays. */
+#define VIEW_NOW_PATH "/tmp/clustermap-view"
+static void view_publish(const char *what)
+{
+    FILE *f = fopen(VIEW_NOW_PATH, "w");
+    if (f == NULL) return;
+    fprintf(f, "%s\n", what);
+    fclose(f);
+}
 static int view_translate(unsigned t, unsigned b, unsigned l, unsigned r, unsigned out[4]);
 
 int hook_fix_enabled(hook_fix fix)
@@ -904,6 +917,9 @@ int gal_hook_init(const gal_secondary_config *config)
                       g_view_ins[0][0], g_view_ins[0][1], g_view_ins[0][2], g_view_ins[0][3],
                       g_view_set[1] ? "" : "off:", g_view_ins[1][0], g_view_ins[1][1], g_view_ins[1][2], g_view_ins[1][3],
                       g_view_set[2] ? "" : "off:", g_view_ins[2][0], g_view_ins[2][1], g_view_ins[2][2], g_view_ins[2][3]);
+        view_publish(g_view_names[g_view_default]);
+    } else {
+        unlink(VIEW_NOW_PATH);   /* no views: no last session's view either */
     }
     if (!g_config.view_insets[GAL_VC_VIEW_CLASSIC].configured) {
         g_config.view_insets[GAL_VC_VIEW_CLASSIC].top = g_config.insets_top;
@@ -1025,6 +1041,7 @@ static int view_send(const unsigned ins[4], const char *what)
     rc = gal_video_send_ui_config(ins[0], ins[1], ins[2], ins[3], g_config.ui_theme);
     gal_hook_logf("event=views.switch to=%s insets=%u,%u,%u,%u result=%s",
                   what, ins[0], ins[1], ins[2], ins[3], rc == 0 ? "sent" : "not_sent");
+    if (rc == 0) view_publish(what);
     return rc;
 }
 

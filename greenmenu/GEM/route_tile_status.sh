@@ -11,6 +11,10 @@ setting()
 echo "CLUSTERMAP_ROUTE_TILE: `setting CLUSTERMAP_ROUTE_TILE 0` (1 = on)"
 echo "CLUSTERMAP_FULL_FRAME: `setting CLUSTERMAP_FULL_FRAME 0` (1 = the tile stays hidden)"
 echo "Android Auto version claimed: 1.`setting GAL_DUALSCREEN_AAP_MINOR 2` (the tile needs 1.6 or later, counts after a reboot)"
+echo "CLUSTERMAP_ROUTE_TILE_VIEW: `setting CLUSTERMAP_ROUTE_TILE_VIEW any` (the cockpit view the tile shows in)"
+if [ -r /tmp/clustermap-view ]; then
+    echo "Cockpit view now: `cat /tmp/clustermap-view`"
+fi
 echo "GAL_PLAYER_NVSS_DIRECT: `setting GAL_PLAYER_NVSS_DIRECT 1` (1 = no tile with the hardware decoder)"
 echo "CLUSTERMAP_STREET_LABEL: `setting CLUSTERMAP_STREET_LABEL stock`"
 echo "CLUSTERMAP_STREET_CAPS: `setting CLUSTERMAP_STREET_CAPS stock` (street frame test)"

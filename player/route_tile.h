@@ -18,7 +18,9 @@
  * message; the unit claims 1.7 for it (the installer and the green menu's
  * switch). No file, one older than ROUTE_STALE_S, active=0 or nothing to show:
  * no tile. With full frame or without; the installer and the green menu let
- * it on only on the A6/A7 C7.5 for now (train_c75, scripts/lib_unit.sh).
+ * it on only on the A6/A7 C7.5 for now (train_c75, scripts/lib_unit.sh), and
+ * on a train with profiles.conf's "routesport" (the A3 8V), there in the
+ * Sport view only (CLUSTERMAP_ROUTE_TILE_VIEW=sport).
  *
  * The teal is read from the picture itself, at a point inside the card just
  * left of the tile (glReadPixels of one pixel, every ROUTE_SAMPLE_US), so it
@@ -40,6 +42,8 @@
  *   CLUSTERMAP_ROUTE_TILE         1 on
  *   CLUSTERMAP_ROUTE_TILE_SIZE    height in window pixels, 0 = the place's
  *   CLUSTERMAP_ROUTE_TILE_LEFT / _RIGHT / _TOP / _BOTTOM   gaps, -1 = the place's
+ *   CLUSTERMAP_ROUTE_TILE_VIEW    classic, large or sport: only in that cockpit
+ *                                 view (the A3 8V's Sport, #329); unset = any
  *
  * OpenGL paths only, as the badge (Audi's hardware decoder drawing straight
  * to the cockpit leaves nothing to draw on).
@@ -64,15 +68,30 @@ static bool g_routeFailed = false;
 #define ROUTE_WIDTH(h) (((h) * 104 + 33) / 66)  /* 104 x 66 on the A6/A7 C7.5 */
 #define ROUTE_TEXT 40
 
-/* Places by window size: the tile's left edge and top, its height. 800x298:
- * the Audi MOST cockpit (A6/A7 C7.5), where Google's card was measured on a
- * photo at about x 262 to 585, y 10 to 85; in the car (2026-12-24, full
- * frame) the card's right end is about 66 high. Any other window: top right
- * until a place is set. */
-struct RoutePlace { int winW, winH, size, left, top; };
+/* Places by window size: the tile's left edge and top, its height, and
+ * whether it joins the card's right end (0) or hangs under the card (1).
+ * 800x298: the Audi MOST cockpit (A6/A7 C7.5), where Google's card was
+ * measured on a photo at about x 262 to 585, y 10 to 85; in the car
+ * (2026-12-24, full frame) the card's right end is about 66 high.
+ * 1440x455: the Audi A3 8V's Virtual Cockpit in its Sport view, where the
+ * map is a strip left of the dial (x 88 to 475, y 72 to 398 from the view's
+ * insets, #329) and Google's card has no room for the time and distance
+ * left; the card (about y 84 to 182, from a video) gets the tile under its
+ * left end, a little further left than the card. Any other window: top
+ * right until a place is set. */
+struct RoutePlace { int winW, winH, size, left, top, below; };
 static const RoutePlace kRoutePlaces[] = {
-    { 800, 298, 66, 585, 10 },
+    { 800, 298, 66, 585, 10, 0 },
+    { 1440, 455, 98, 24, 182, 1 },
 };
+
+/* CLUSTERMAP_ROUTE_TILE_VIEW: the tile only in this cockpit view (an A3's
+ * "sport", where Google's card leaves the time out); empty = any view. The
+ * view is the one the hook last sent the phone (src/gal_hook.c writes
+ * ROUTE_VIEW_NOW; GAL_SECONDARY_SPORT_INSETS and the like turn views on). */
+#define ROUTE_VIEW_NOW "/tmp/clustermap-view"
+static char g_routeView[16] = "";
+static char g_routeViewNow[16] = "";
 
 /* What the route file says. */
 struct RouteData {
@@ -692,6 +711,17 @@ static void route_read(uint64_t nowUs) {
     if (g_routeReadUs != 0 && nowUs - g_routeReadUs < ROUTE_READ_US) return;
     g_routeReadUs = nowUs;
     route_read_place();
+    {
+        char v[16] = "";
+        FILE* vf = g_routeView[0] ? fopen(ROUTE_VIEW_NOW, "r") : NULL;
+        if (vf) {
+            if (fscanf(vf, "%15s", v) != 1) v[0] = '\0';
+            fclose(vf);
+        }
+        if (strcmp(v, g_routeViewNow) != 0 && g_routeView[0])
+            LOG("route tile: cockpit view %s (the tile shows in %s only)", v[0] ? v : "unknown", g_routeView);
+        snprintf(g_routeViewNow, sizeof g_routeViewNow, "%s", v);
+    }
     bool hadSample = g_routeSample;
     g_routeSample = access(ROUTE_MOVE, F_OK) == 0;   /* the green menu is placing it */
     if (g_routeSample != hadSample)
@@ -739,15 +769,18 @@ static bool route_sample(int winW, int winH, int x, int y, unsigned* rgb) {
 }
 
 /* The map's brightness (0-255) just under Google's card: the middle of five
- * points across the window ROUTE_MAP_BELOW lines under the tile, so a label
- * or a road under one of them does not decide it. -1 off the window. */
+ * points across x0 to x1 (the window, or under the tile where the map is
+ * only a strip) ROUTE_MAP_BELOW lines under the tile, so a label or a road
+ * under one of them does not decide it. -1 off the window. */
 #define ROUTE_MAP_BELOW 24
-static int route_map_luma(int winW, int winH, int y) {
+static int route_map_luma(int winW, int winH, int y, int x0, int x1) {
     if (y < 0 || y >= winH) return -1;
+    if (x0 < 0) x0 = 0;
+    if (x1 > winW) x1 = winW;
     int v[5];
     for (int i = 0; i < 5; ++i) {
         unsigned char p[4] = { 0, 0, 0, 0 };
-        glReadPixels(winW * (i + 1) / 6, winH - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+        glReadPixels(x0 + (x1 - x0) * (i + 1) / 6, winH - 1 - y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
         v[i] = (p[0] * 299 + p[1] * 587 + p[2] * 114) / 1000;
     }
     for (int i = 1; i < 5; ++i)
@@ -767,6 +800,12 @@ static bool route_conf_key(const char* key, const char* val) {
     else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_RIGHT") == 0) { if (v >= -1 && v <= 1920) g_routeRight = v; }
     else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_TOP") == 0) { if (v >= -1 && v <= 1080) g_routeTop = v; }
     else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_BOTTOM") == 0) { if (v >= -1 && v <= 1080) g_routeBottom = v; }
+    else if (strcmp(key, "CLUSTERMAP_ROUTE_TILE_VIEW") == 0) {
+        if (strcmp(val, "classic") == 0 || strcmp(val, "large") == 0 || strcmp(val, "sport") == 0)
+            snprintf(g_routeView, sizeof g_routeView, "%s", val);
+        else
+            g_routeView[0] = '\0';
+    }
     else return false;
     return true;
 }
@@ -785,6 +824,7 @@ static void route_conf_reload(uint64_t nowUs) {
     bool was = g_routeOn;
     g_routeOn = false; g_routeSize = 0;
     g_routeLeft = g_routeRight = g_routeTop = g_routeBottom = -1;
+    g_routeView[0] = '\0';
     for (int i = 0; kBadgeConfFiles[i]; ++i) {
         FILE* f = fopen(kBadgeConfFiles[i], "r");
         if (!f) continue;
@@ -819,12 +859,13 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
     route_read(nowUs);
 
     /* Where: the knob's place, the settings, the window's built-in place. */
-    int size = winH / 4, left = -1, right = -1, top = -1;
+    int size = winH / 4, left = -1, right = -1, top = -1, below = 0;
     for (size_t i = 0; i < sizeof(kRoutePlaces) / sizeof(kRoutePlaces[0]); ++i) {
         if (kRoutePlaces[i].winW == winW && kRoutePlaces[i].winH == winH) {
             size = kRoutePlaces[i].size;
             left = kRoutePlaces[i].left;
             top = kRoutePlaces[i].top;
+            below = kRoutePlaces[i].below;
         }
     }
     int setSize = g_routeLive ? g_routeLiveSize : g_routeSize;
@@ -858,6 +899,12 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
             fclose(f);
         }
     }
+    if (g_routeView[0] && strcmp(g_routeViewNow, g_routeView) != 0) {
+        if (s_why != 5) LOG("route tile: hidden, the cockpit shows the %s view, the tile is for %s (CLUSTERMAP_ROUTE_TILE_VIEW)",
+                            g_routeViewNow[0] ? g_routeViewNow : "unknown", g_routeView);
+        s_why = 5;
+        return;
+    }
     bool sample = !g_routeHave && g_routeSample;
     if (!g_routeHave && !sample) {
         if (s_why != 2) LOG("route tile: hidden, no route data (%s missing, old or no route; the hook writes it with GAL_NAV_ROUTE_STATE=1)", ROUTE_STATE);
@@ -865,14 +912,19 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
         return;
     }
 
-    /* The card's teal, just left of the tile, a quarter down. */
+    /* The card's teal: just left of the tile a quarter down, or for a tile
+     * under the card just above it near its right end. The map's brightness
+     * under the tile: across the window, or for a tile under the card (a
+     * narrow map beside the dials) across the tile only. */
+    int sx = below ? x + width - 8 : x - 6, sy = below ? y - size / 4 : y + size / 4;
+    int lx0 = below ? x : 0, lx1 = below ? x + width : winW;
     if (g_routeSampledUs == 0 || nowUs - g_routeSampledUs >= ROUTE_SAMPLE_US) {
         g_routeSampledUs = nowUs;
         unsigned rgb = 0;
-        bool ok = route_sample(winW, winH, x - 6, y + size / 4, &rgb);
+        bool ok = route_sample(winW, winH, sx, sy, &rgb);
         if (ok != g_routeTealOk)
             LOG("route tile: %s at %d,%d (#%06X)", ok ? "Google's card found" : "no card under the sample point",
-                x - 6, y + size / 4, rgb);
+                sx, sy, rgb);
         /* The colour under the point as it changes, for Google's day and
          * night looks (the day card's colour is not known yet): at most
          * every 10 s, ROUTE_COLOUR_LOGS lines in all. */
@@ -880,13 +932,13 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
         static uint64_t s_logUs = 0;
         static int s_logs = 0;
         if (s_logs < ROUTE_COLOUR_LOGS && rgb != s_logRgb && (s_logUs == 0 || nowUs - s_logUs >= 10000000ULL)) {
-            LOG("route tile: colour at %d,%d #%06X (%s), map brightness %d", x - 6, y + size / 4, rgb,
-                ok ? "card" : "not the card", route_map_luma(winW, winH, y + size + ROUTE_MAP_BELOW));
+            LOG("route tile: colour at %d,%d #%06X (%s), map brightness %d", sx, sy, rgb,
+                ok ? "card" : "not the card", route_map_luma(winW, winH, y + size + ROUTE_MAP_BELOW, lx0, lx1));
             s_logRgb = rgb;
             s_logUs = nowUs;
             ++s_logs;
         }
-        int luma = route_map_luma(winW, winH, y + size + ROUTE_MAP_BELOW);
+        int luma = route_map_luma(winW, winH, y + size + ROUTE_MAP_BELOW, lx0, lx1);
         bool day = luma < 0 ? g_routeDay : g_routeDay ? luma > ROUTE_NIGHT_LUMA : luma > ROUTE_DAY_LUMA;
         if (day != g_routeDay)
             LOG("route tile: %s look (map brightness %d under the card)", day ? "day" : "night", luma);
