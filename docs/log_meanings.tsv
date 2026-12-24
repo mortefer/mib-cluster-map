@@ -40,6 +40,8 @@ video.config.add	A video config (resolution, fps, margins, DPI) was added for a 
 video.insets	The insets (safe area) sent to the phone.	success is normal. clamped: insets were reduced to fit. too_long/failed: payload too big; insets not sent.
 video.viewing_distance	Viewing distance sent to the phone.	Information only.
 aap.version	Android Auto protocol minor version announced.	failed/skipped: the phone gets the stock version; cockpit features may be missing.
+aap.version_response	The unit's version reply to the phone, with the minor version it claims.	claimed_minor= is what the phone was told (7 with the route tile on). Without it the phone sends no 0x8006/0x8007 route messages.
+aap.bluetooth	A Bluetooth-channel message (first 60), with the minor version claimed.	For checking that calls still pair after a newer minor version is claimed.
 aap.channel.open	A channel opened between phone and unit.	unresolved: channel not matched to a service.
 aap.setup	A video sink was set up by the phone (selected config).	For each role once per session.
 aap.setup.complete	Video setup finished.	result=0 is ok.
@@ -122,6 +124,9 @@ cluster.input.msg	A cockpit input message.	Information.
 main.input.binding	The phone asked to bind main-screen keys.	Information.
 input.inject	A key injected from the input file.	failed: bad line in the input file.
 nav.rgd	Route guidance data written for the cockpit arrows.	enabled=0: off. write failed: /tmp problem.
+nav.route	The route tile's data from the phone (0x8006/0x8007): on/off at start, what each notable message held, the route file written or removed.	enabled=0 setting=unset: GAL_NAV_ROUTE_STATE is not 1. warning=minor_below_6: the phone sends no route data, claim 1.6 or later. write failed: /tmp problem.
+nav.route.fields	Where the fields of a route message were found (the first few messages).	Porting aid: compare with the phone's message layout if the tile shows wrong values.
+nav.route.state	The raw route state message (the first few).	Porting aid, with nav.route.fields.
 nav.step	A navigation step from the phone.	Information.
 nav.translate	Phone navigation translated for the car's cluster.	dropped nothing_usable: the phone sent no turn data.
 fix.hide_nav_status	Whether the phone's nav status is hidden.	Information.

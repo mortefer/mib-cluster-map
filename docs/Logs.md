@@ -11,15 +11,23 @@ Groups: [aap](#aap), [abi](#abi), [ack](#ack), [boot_mode](#boot_mode), [cluster
 
 ## aap
 
+### `aap.bluetooth`
+
+A Bluetooth-channel message (first 60), with the minor version claimed.
+
+**Check:** For checking that calls still pair after a newer minor version is claimed.
+
+- `event=aap.bluetooth channel=%u msg_id=0x%04x bytes=%u n=%lu aap_minor=%u hex=%s` (src/video_sink_hook.c:2856)
+
 ### `aap.channel.open`
 
 A channel opened between phone and unit.
 
 **Check:** unresolved: channel not matched to a service.
 
-- `event=aap.channel.open result=unresolved channel=%u service=%u` (src/video_sink_hook.c:3398)
-- `event=aap.channel.open channel=%u service=%u role=cluster_input rc=0 meaning=opened_synthetic` (src/video_sink_hook.c:3413)
-- `event=aap.channel.open channel=%u service=%u role=%s rc=%d meaning=%s` (src/video_sink_hook.c:3418)
+- `event=aap.channel.open result=unresolved channel=%u service=%u` (src/video_sink_hook.c:3544)
+- `event=aap.channel.open channel=%u service=%u role=cluster_input rc=0 meaning=opened_synthetic` (src/video_sink_hook.c:3559)
+- `event=aap.channel.open channel=%u service=%u role=%s rc=%d meaning=%s` (src/video_sink_hook.c:3564)
 
 ### `aap.codec_config`
 
@@ -27,7 +35,7 @@ The phone sent codec config (SPS/PPS).
 
 **Check:** Should appear before the first cockpit frames.
 
-- `event=aap.codec_config role=%s bytes=%u` (src/video_sink_hook.c:2419)
+- `event=aap.codec_config role=%s bytes=%u` (src/video_sink_hook.c:2534)
 
 ### `aap.config_response`
 
@@ -35,8 +43,8 @@ Reply to the phone's video config.
 
 **Check:** result= and max_unacked= show what was agreed. unresolved: porting issue.
 
-- `event=aap.config_response result=unresolved symbol=sendConfig` (src/video_sink_hook.c:3343)
-- `event=aap.config_response role=%s service=%u msg_id=0x8003 arg=%d allowed_list=%u supported=%u indices=%u max_unacked=%u result=%s` (src/video_sink_hook.c:3364)
+- `event=aap.config_response result=unresolved symbol=sendConfig` (src/video_sink_hook.c:3489)
+- `event=aap.config_response role=%s service=%u msg_id=0x8003 arg=%d allowed_list=%u supported=%u indices=%u max_unacked=%u result=%s` (src/video_sink_hook.c:3510)
 
 ### `aap.frame`
 
@@ -44,9 +52,9 @@ A video frame arrived.
 
 **Check:** measured_input_fps= is the phone's frame rate; forward_to_gal skipped is normal for the player route.
 
-- `event=aap.frame role=primary count=%lu header_len=%u` (src/video_sink_hook.c:2447)
-- `event=aap.frame role=secondary seq=%lu header_len=%u payload_bytes=%u total_bytes=%lu timestamp=%llu measured_input_fps=%.2f started=%d focus=%d buffer_ref=%p` (src/video_sink_hook.c:2483)
-- `event=aap.frame role=secondary forward_to_gal=skipped reason=impl_at_sink_0x38_wrong_vtable` (src/video_sink_hook.c:2594)
+- `event=aap.frame role=primary count=%lu header_len=%u` (src/video_sink_hook.c:2562)
+- `event=aap.frame role=secondary seq=%lu header_len=%u payload_bytes=%u total_bytes=%lu timestamp=%llu measured_input_fps=%.2f started=%d focus=%d buffer_ref=%p` (src/video_sink_hook.c:2598)
+- `event=aap.frame role=secondary forward_to_gal=skipped reason=impl_at_sink_0x38_wrong_vtable` (src/video_sink_hook.c:2709)
 
 ### `aap.frame.framing`
 
@@ -54,7 +62,7 @@ The frame's byte format (Annex B or not).
 
 **Check:** Only for decoding problems.
 
-- `event=aap.frame.framing seq=%lu annex_b=%s header_len=%u payload_bytes=%u first8=%s` (src/video_sink_hook.c:2503)
+- `event=aap.frame.framing seq=%lu annex_b=%s header_len=%u payload_bytes=%u first8=%s` (src/video_sink_hook.c:2618)
 
 ### `aap.inbound.count`
 
@@ -62,7 +70,7 @@ Messages on a channel so far.
 
 **Check:** Information.
 
-- `event=aap.inbound.count channel=%u messages=%lu` (src/video_sink_hook.c:2880)
+- `event=aap.inbound.count channel=%u messages=%lu` (src/video_sink_hook.c:3026)
 
 ### `aap.inbound.first`
 
@@ -70,7 +78,7 @@ First message on a channel.
 
 **Check:** Information.
 
-- `event=aap.inbound.first channel=%u role=%s secondary_service=%u display_id=%u` (src/video_sink_hook.c:2876)
+- `event=aap.inbound.first channel=%u role=%s secondary_service=%u display_id=%u` (src/video_sink_hook.c:3022)
 
 ### `aap.inbound.secondary`
 
@@ -78,8 +86,8 @@ A message on the cockpit channel.
 
 **Check:** Information.
 
-- `event=aap.inbound.secondary seq=%lu msg_id=0x%04x bytes=%u started=%d focus=%d` (src/video_sink_hook.c:2899)
-- `event=aap.inbound.secondary seq=%lu msg_id=unreadable bytes=%u started=%d focus=%d` (src/video_sink_hook.c:2903)
+- `event=aap.inbound.secondary seq=%lu msg_id=0x%04x bytes=%u started=%d focus=%d` (src/video_sink_hook.c:3045)
+- `event=aap.inbound.secondary seq=%lu msg_id=unreadable bytes=%u started=%d focus=%d` (src/video_sink_hook.c:3049)
 
 ### `aap.media_config`
 
@@ -87,8 +95,8 @@ Media config for a sink.
 
 **Check:** secondary withheld_shared_renderer: the player route is used instead (normal).
 
-- `event=aap.media_config role=secondary service=%u requested=%d selected=%d result=0 action=withheld_shared_renderer` (src/video_sink_hook.c:1954)
-- `event=aap.media_config role=primary service=%u requested=%d selected=%d result=%d` (src/video_sink_hook.c:1960)
+- `event=aap.media_config role=secondary service=%u requested=%d selected=%d result=0 action=withheld_shared_renderer` (src/video_sink_hook.c:2069)
+- `event=aap.media_config role=primary service=%u requested=%d selected=%d result=%d` (src/video_sink_hook.c:2075)
 
 ### `aap.msg`
 
@@ -96,7 +104,7 @@ A protocol message (class, id).
 
 **Check:** Information; for debugging.
 
-- `event=aap.msg channel=%u class=%s msg_id=0x%04x bytes=%u n=%lu` (src/video_sink_hook.c:2735)
+- `event=aap.msg channel=%u class=%s msg_id=0x%04x bytes=%u n=%lu` (src/video_sink_hook.c:2870)
 
 ### `aap.nav_msg`
 
@@ -104,7 +112,7 @@ A navigation message from the phone.
 
 **Check:** Turn-by-turn data; used by the arrows and nav translation.
 
-- `event=aap.nav_msg channel=%u msg_id=0x%04x bytes=%u n=%u hex=%s` (src/video_sink_hook.c:2786)
+- `event=aap.nav_msg channel=%u msg_id=0x%04x bytes=%u n=%u hex=%s` (src/video_sink_hook.c:2921)
 
 ### `aap.nav_status`
 
@@ -112,7 +120,7 @@ The phone's navigation status message was hidden (hidenav).
 
 **Check:** Hidden on purpose so the car does not show its own route state.
 
-- `event=aap.nav_status channel=%u bytes=%u status_byte=%d action=hidden fix=hide_nav_status` (src/video_sink_hook.c:2966)
+- `event=aap.nav_status channel=%u bytes=%u status_byte=%d action=hidden fix=hide_nav_status` (src/video_sink_hook.c:3112)
 
 ### `aap.playback`
 
@@ -120,12 +128,12 @@ The phone started or stopped a video stream.
 
 **Check:** secondary start/stop pairs per map session. previous_session_never_stopped: cleaned up a stuck session.
 
-- `event=aap.playback action=start role=%s service=%u session=%d` (src/video_sink_hook.c:2021)
-- `event=aap.playback action=start role=secondary note=previous_session_never_stopped action_taken=cleanup frames=%lu acks=%lu` (src/video_sink_hook.c:2041)
-- `event=aap.playback action=start role=secondary output_mode=%s displayable=%u` (src/video_sink_hook.c:2093)
-- `event=aap.playback action=start role=secondary result=withheld reason=shared_renderer service=%u session=%d` (src/video_sink_hook.c:2114)
-- `event=aap.playback action=stop role=%s service=%u session=%d frames=%lu bytes=%lu` (src/video_sink_hook.c:2131)
-- `event=aap.playback action=stop role=secondary ours=%d focus_state=%s player=controller fix=focus_control` (src/video_sink_hook.c:2144)
+- `event=aap.playback action=start role=%s service=%u session=%d` (src/video_sink_hook.c:2136)
+- `event=aap.playback action=start role=secondary note=previous_session_never_stopped action_taken=cleanup frames=%lu acks=%lu` (src/video_sink_hook.c:2156)
+- `event=aap.playback action=start role=secondary output_mode=%s displayable=%u` (src/video_sink_hook.c:2208)
+- `event=aap.playback action=start role=secondary result=withheld reason=shared_renderer service=%u session=%d` (src/video_sink_hook.c:2229)
+- `event=aap.playback action=stop role=%s service=%u session=%d frames=%lu bytes=%lu` (src/video_sink_hook.c:2246)
+- `event=aap.playback action=stop role=secondary ours=%d focus_state=%s player=controller fix=focus_control` (src/video_sink_hook.c:2259)
 
 ### `aap.setup`
 
@@ -133,7 +141,7 @@ A video sink was set up by the phone (selected config).
 
 **Check:** For each role once per session.
 
-- `event=aap.setup role=%s service=%u type=%d selected_config=%d sink=%p impl=%p` (src/video_sink_hook.c:1918)
+- `event=aap.setup role=%s service=%u type=%d selected_config=%d sink=%p impl=%p` (src/video_sink_hook.c:2033)
 
 ### `aap.setup.complete`
 
@@ -141,7 +149,7 @@ Video setup finished.
 
 **Check:** result=0 is ok.
 
-- `event=aap.setup.complete role=%s result=%d service=%u` (src/video_sink_hook.c:1933)
+- `event=aap.setup.complete role=%s result=%d service=%u` (src/video_sink_hook.c:2048)
 
 ### `aap.unexpected`
 
@@ -149,7 +157,7 @@ Unexpected messages on a channel were suppressed.
 
 **Check:** Many: phone and unit disagree on a channel; note the class.
 
-- `event=aap.unexpected channel=%u class=%s last_msg_id=0x%04x total=%lu action=%s fix=suppress_unexpected` (src/video_sink_hook.c:3014)
+- `event=aap.unexpected channel=%u class=%s last_msg_id=0x%04x total=%lu action=%s fix=suppress_unexpected` (src/video_sink_hook.c:3160)
 
 ### `aap.version`
 
@@ -157,10 +165,18 @@ Android Auto protocol minor version announced.
 
 **Check:** failed/skipped: the phone gets the stock version; cockpit features may be missing.
 
-- `event=aap.version result=stock action=delegated reason=no_override` (src/video_sink_hook.c:2651)
-- `event=aap.version result=failed reason=unresolved receiver=%p queue=%p` (src/video_sink_hook.c:2665)
-- `event=aap.version result=sent major=1 minor=%u stock_minor=2 router=%p channel=%u` (src/video_sink_hook.c:2674)
-- `event=aap.version result=skipped reason=controller_not_ready minor=%u` (src/video_sink_hook.c:2677)
+- `event=aap.version result=stock action=delegated reason=no_override` (src/video_sink_hook.c:2766)
+- `event=aap.version result=failed reason=unresolved receiver=%p queue=%p` (src/video_sink_hook.c:2780)
+- `event=aap.version result=sent major=1 minor=%u stock_minor=2 router=%p channel=%u` (src/video_sink_hook.c:2789)
+- `event=aap.version result=skipped reason=controller_not_ready minor=%u` (src/video_sink_hook.c:2792)
+
+### `aap.version_response`
+
+The unit's version reply to the phone, with the minor version it claims.
+
+**Check:** claimed_minor= is what the phone was told (7 with the route tile on). Without it the phone sends no 0x8006/0x8007 route messages.
+
+- `event=aap.version_response bytes=%u claimed_minor=%u hex=%s` (src/video_sink_hook.c:2862)
 
 ### `aap.video_focus`
 
@@ -168,10 +184,10 @@ Video focus for a sink (who shows video).
 
 **Check:** Information; follow with focus.* lines.
 
-- `event=aap.video_focus role=secondary sink=%p mode=%d requested_mode=%d unconstrained=%d action=%s fix=focus_control` (src/video_sink_hook.c:1782)
-- `event=aap.video_focus role=%s sink=%p mode=%d unconstrained=%d` (src/video_sink_hook.c:1785)
-- `event=aap.video_focus role=secondary_synced sink=%p mode=%d unconstrained=%d` (src/video_sink_hook.c:1830)
-- `event=aap.video_focus role=secondary_synced action=skipped` (src/video_sink_hook.c:1834)
+- `event=aap.video_focus role=secondary sink=%p mode=%d requested_mode=%d unconstrained=%d action=%s fix=focus_control` (src/video_sink_hook.c:1897)
+- `event=aap.video_focus role=%s sink=%p mode=%d unconstrained=%d` (src/video_sink_hook.c:1900)
+- `event=aap.video_focus role=secondary_synced sink=%p mode=%d unconstrained=%d` (src/video_sink_hook.c:1945)
+- `event=aap.video_focus role=secondary_synced action=skipped` (src/video_sink_hook.c:1949)
 
 ### `aap.video_focus_request`
 
@@ -179,9 +195,9 @@ The phone asked for video focus on the cockpit.
 
 **Check:** local_ack: answered by the hook without disturbing the main screen (normal).
 
-- `event=aap.video_focus_request role=secondary sink=%p mode=%d reason=%d action=stock_passthrough cause=%s` (src/video_sink_hook.c:1889)
-- `event=aap.video_focus_request role=secondary sink=%p mode=%d reason=%d reply=%d focus_state=%s action=local_ack fix=focus_control` (src/video_sink_hook.c:1899)
-- `event=aap.video_focus_request role=secondary sink=%p mode=%d reason=%d previous=%d action=local_ack isolation=preserve_primary_lsd_state` (src/video_sink_hook.c:1906)
+- `event=aap.video_focus_request role=secondary sink=%p mode=%d reason=%d action=stock_passthrough cause=%s` (src/video_sink_hook.c:2004)
+- `event=aap.video_focus_request role=secondary sink=%p mode=%d reason=%d reply=%d focus_state=%s action=local_ack fix=focus_control` (src/video_sink_hook.c:2014)
+- `event=aap.video_focus_request role=secondary sink=%p mode=%d reason=%d previous=%d action=local_ack isolation=preserve_primary_lsd_state` (src/video_sink_hook.c:2021)
 
 ## abi
 
@@ -191,7 +207,7 @@ Which receiver layout was detected in libautoreceiver.
 
 **Check:** Only matters with abi.resolve/verify failures.
 
-- `event=abi.receiver layout=%s display_fields=%s` (src/video_sink_hook.c:367)
+- `event=abi.receiver layout=%s display_fields=%s` (src/video_sink_hook.c:479)
 
 ### `abi.resolve`
 
@@ -199,7 +215,7 @@ Symbols in libautoreceiver could not be found.
 
 **Check:** Different libautoreceiver build: needs a port.
 
-- `event=abi.resolve result=failed register=%p add_config=%p add_config5=%p discovery=%p` (src/video_sink_hook.c:360)
+- `event=abi.resolve result=failed register=%p add_config=%p add_config5=%p discovery=%p` (src/video_sink_hook.c:472)
 
 ### `abi.verify`
 
@@ -207,7 +223,7 @@ The router's vtable is not the expected one.
 
 **Check:** Different gal/libautoreceiver build: needs a port.
 
-- `event=abi.verify result=failed router=%p primary_cbhandler=%p vtable=0x%08x expected=0x%08x` (src/video_sink_hook.c:777)
+- `event=abi.verify result=failed router=%p primary_cbhandler=%p vtable=0x%08x expected=0x%08x` (src/video_sink_hook.c:889)
 
 ## ack
 
@@ -227,7 +243,7 @@ Credits returned to the phone without a render.
 **Check:** Normal around focus changes.
 
 - `event=ack.credit_returned count=%u reason=%s fix=ack_rendered_only` (src/focus_ctl.c:342)
-- `event=ack.credit_returned count=1 total=%lu reason=undelivered fix=ack_rendered_only` (src/video_sink_hook.c:2535)
+- `event=ack.credit_returned count=1 total=%lu reason=undelivered fix=ack_rendered_only` (src/video_sink_hook.c:2650)
 
 ### `ack.discard`
 
@@ -243,7 +259,7 @@ No ack arrived in time; the hook acked by itself.
 
 **Check:** Player hung or not running: check stream-player.log.
 
-- `event=ack.fallback reason=timeout elapsed_ms=%ld` (src/video_sink_hook.c:2578)
+- `event=ack.fallback reason=timeout elapsed_ms=%ld` (src/video_sink_hook.c:2693)
 
 ### `ack.latency`
 
@@ -295,8 +311,8 @@ The ack reader thread started or stopped.
 
 **Check:** Information.
 
-- `event=ack.thread result=started` (src/video_sink_hook.c:1992)
-- `event=ack.thread result=stopped` (src/video_sink_hook.c:2012)
+- `event=ack.thread result=started` (src/video_sink_hook.c:2107)
+- `event=ack.thread result=stopped` (src/video_sink_hook.c:2127)
 
 ## boot_mode
 
@@ -317,12 +333,12 @@ Cockpit input (keys) advertised to the phone.
 
 **Check:** failed or rejected: wheel keys won't reach the phone's cockpit map.
 
-- `event=cluster.input result=failed reason=no_service_id secondary=%u` (src/video_sink_hook.c:1296)
-- `event=cluster.input keycodes=%s packed_bytes=%u` (src/video_sink_hook.c:1336)
-- `event=cluster.input keycodes=%s result=rejected reason=parse_or_over_5_bytes using=23,65536` (src/video_sink_hook.c:1338)
-- `event=cluster.input result=already_present response=%p` (src/video_sink_hook.c:1372)
-- `event=cluster.input result=failed reason=%s response=%p length=%u capacity=%u` (src/video_sink_hook.c:1377)
-- `event=cluster.input result=success service=%u video_service=%u keycodes=23,65536 display_id=1 bytes=%u` (src/video_sink_hook.c:1385)
+- `event=cluster.input result=failed reason=no_service_id secondary=%u` (src/video_sink_hook.c:1411)
+- `event=cluster.input keycodes=%s packed_bytes=%u` (src/video_sink_hook.c:1451)
+- `event=cluster.input keycodes=%s result=rejected reason=parse_or_over_5_bytes using=23,65536` (src/video_sink_hook.c:1453)
+- `event=cluster.input result=already_present response=%p` (src/video_sink_hook.c:1487)
+- `event=cluster.input result=failed reason=%s response=%p length=%u capacity=%u` (src/video_sink_hook.c:1492)
+- `event=cluster.input result=success service=%u video_service=%u keycodes=23,65536 display_id=1 bytes=%u` (src/video_sink_hook.c:1500)
 
 ### `cluster.input.binding`
 
@@ -330,8 +346,8 @@ The phone asked to bind cockpit keys.
 
 **Check:** Information.
 
-- `event=cluster.input.binding channel=%u request=%s reply=status_0` (src/video_sink_hook.c:3206)
-- `event=cluster.input.binding channel=%u request=%s reply=unsent` (src/video_sink_hook.c:3208)
+- `event=cluster.input.binding channel=%u request=%s reply=status_0` (src/video_sink_hook.c:3352)
+- `event=cluster.input.binding channel=%u request=%s reply=unsent` (src/video_sink_hook.c:3354)
 
 ### `cluster.input.msg`
 
@@ -339,7 +355,7 @@ A cockpit input message.
 
 **Check:** Information.
 
-- `event=cluster.input.msg channel=%u msg_id=0x%04x bytes=%u data=%s` (src/video_sink_hook.c:3213)
+- `event=cluster.input.msg channel=%u msg_id=0x%04x bytes=%u data=%s` (src/video_sink_hook.c:3359)
 
 ## config
 
@@ -444,11 +460,11 @@ Input metadata for the main display.
 
 **Check:** skipped disabled is normal.
 
-- `event=discovery.input_meta result=failed reason=unknown_string_not_sso input_service=%p capacity=%u` (src/video_sink_hook.c:1183)
-- `event=discovery.input_meta result=failed reason=unknown_string_not_empty input_service=%p length=%u` (src/video_sink_hook.c:1189)
-- `event=discovery.input_meta result=success role=main bytes=28:00 display_id=0` (src/video_sink_hook.c:1197)
-- `event=discovery.input_meta result=skipped reason=disabled` (src/video_sink_hook.c:1756)
-- `event=discovery.input_meta result=skipped reason=no_input_service service=%p hasbits=0x%x` (src/video_sink_hook.c:1766)
+- `event=discovery.input_meta result=failed reason=unknown_string_not_sso input_service=%p capacity=%u` (src/video_sink_hook.c:1298)
+- `event=discovery.input_meta result=failed reason=unknown_string_not_empty input_service=%p length=%u` (src/video_sink_hook.c:1304)
+- `event=discovery.input_meta result=success role=main bytes=28:00 display_id=0` (src/video_sink_hook.c:1312)
+- `event=discovery.input_meta result=skipped reason=disabled` (src/video_sink_hook.c:1871)
+- `event=discovery.input_meta result=skipped reason=no_input_service service=%p hasbits=0x%x` (src/video_sink_hook.c:1881)
 
 ### `discovery.metadata`
 
@@ -456,12 +472,12 @@ Display metadata (id, type) added to a sink.
 
 **Check:** failed: unknown string layout in this build: porting issue.
 
-- `event=discovery.metadata result=failed role=%s reason=unknown_string_not_sso media_sink=%p capacity=%u` (src/video_sink_hook.c:1206)
-- `event=discovery.metadata result=failed role=%s reason=unknown_string_not_empty media_sink=%p length=%u` (src/video_sink_hook.c:1217)
-- `event=discovery.metadata result=success role=%s service=%u bytes=30:%02x:38:%02x display_id=%u display_type=%s` (src/video_sink_hook.c:1228)
-- `event=discovery.metadata result=failed reason=no_service` (src/video_sink_hook.c:1683)
-- `event=discovery.metadata result=failed reason=service_mismatch sink_service=%u response_service=%u` (src/video_sink_hook.c:1689)
-- `event=discovery.metadata result=skipped reason=inject_meta_disabled role=%s service=%u` (src/video_sink_hook.c:1697)
+- `event=discovery.metadata result=failed role=%s reason=unknown_string_not_sso media_sink=%p capacity=%u` (src/video_sink_hook.c:1321)
+- `event=discovery.metadata result=failed role=%s reason=unknown_string_not_empty media_sink=%p length=%u` (src/video_sink_hook.c:1332)
+- `event=discovery.metadata result=success role=%s service=%u bytes=30:%02x:38:%02x display_id=%u display_type=%s` (src/video_sink_hook.c:1343)
+- `event=discovery.metadata result=failed reason=no_service` (src/video_sink_hook.c:1798)
+- `event=discovery.metadata result=failed reason=service_mismatch sink_service=%u response_service=%u` (src/video_sink_hook.c:1804)
+- `event=discovery.metadata result=skipped reason=inject_meta_disabled role=%s service=%u` (src/video_sink_hook.c:1812)
 
 ### `discovery.rewrite`
 
@@ -469,9 +485,9 @@ The service list sent to the phone was rewritten to add the cockpit display.
 
 **Check:** success: cluster display advertised. failed: sent unchanged, so the phone never sees a cockpit: porting issue.
 
-- `event=discovery.rewrite result=success bytes=%u->%u primary=%u secondary=%u secondary_service=%u vconf=%u main_inputs=%u cluster_input=%s` (src/video_sink_hook.c:1648)
-- `event=discovery.rewrite result=warning reason=secondary_service_not_found service=%u` (src/video_sink_hook.c:1653)
-- `event=discovery.rewrite result=failed reason=%s bytes=%u at=%u action=sent_unchanged` (src/video_sink_hook.c:1659)
+- `event=discovery.rewrite result=success bytes=%u->%u primary=%u secondary=%u secondary_service=%u vconf=%u main_inputs=%u cluster_input=%s` (src/video_sink_hook.c:1763)
+- `event=discovery.rewrite result=warning reason=secondary_service_not_found service=%u` (src/video_sink_hook.c:1768)
+- `event=discovery.rewrite result=failed reason=%s bytes=%u at=%u action=sent_unchanged` (src/video_sink_hook.c:1774)
 
 ### `discovery.vconf_insets`
 
@@ -479,7 +495,7 @@ No video config to put insets on.
 
 **Check:** Porting issue.
 
-- `event=discovery.vconf_insets result=failed reason=no_vconf media_sink=%p count=%u array=%p` (src/video_sink_hook.c:1709)
+- `event=discovery.vconf_insets result=failed reason=no_vconf media_sink=%p count=%u array=%p` (src/video_sink_hook.c:1824)
 
 ## firmware
 
@@ -489,8 +505,8 @@ profiles.conf for gal was loaded (number of profiles).
 
 **Check:** missing: the hook leaves stock gal alone: reinstall.
 
-- `event=firmware.profiles result=loaded path=%s profiles=%u rejected=%u` (src/video_sink_hook.c:483)
-- `event=firmware.profiles result=missing action=leave_stock_gal_untouched` (src/video_sink_hook.c:487)
+- `event=firmware.profiles result=loaded path=%s profiles=%u rejected=%u` (src/video_sink_hook.c:595)
+- `event=firmware.profiles result=missing action=leave_stock_gal_untouched` (src/video_sink_hook.c:599)
 
 ### `firmware.trial`
 
@@ -498,9 +514,9 @@ A profile named in the config was tried on this unit.
 
 **Check:** rejected fingerprint_mismatch: that profile is not for this gal. selected: an UNTESTED profile is in use.
 
-- `event=firmware.trial result=rejected reason=parse value=%s` (src/video_sink_hook.c:412)
-- `event=firmware.trial result=selected name=%s note=UNTESTED_PROFILE_FROM_CONFIG` (src/video_sink_hook.c:503)
-- `event=firmware.trial result=rejected reason=fingerprint_mismatch name=%s` (src/video_sink_hook.c:505)
+- `event=firmware.trial result=rejected reason=parse value=%s` (src/video_sink_hook.c:524)
+- `event=firmware.trial result=selected name=%s note=UNTESTED_PROFILE_FROM_CONFIG` (src/video_sink_hook.c:615)
+- `event=firmware.trial result=rejected reason=fingerprint_mismatch name=%s` (src/video_sink_hook.c:617)
 
 ### `firmware.verify`
 
@@ -508,9 +524,9 @@ The hook checked this gal against its profiles.
 
 **Check:** success car_tested=1: known gal. failed no_profile: this gal build is not supported yet: the map can't work; collect files for porting. failed profile_check: gal was changed or is a different build.
 
-- `event=firmware.verify result=failed reason=no_profile profiles=%u fingerprint=controller:0x%08x,impl_vtable:0x%08x,cbhandler_vtable:0x%08x action=leave_stock_gal_untouched` (src/video_sink_hook.c:515)
-- `event=firmware.verify result=failed reason=profile_check name=%s check=%s ctor=0x%08x action=leave_stock_gal_untouched` (src/video_sink_hook.c:524)
-- `event=firmware.verify result=success profile=%s car_tested=%d controller_symbol=%p impl_vtable=0x%08x hidden_impl_ctor=0x%08x` (src/video_sink_hook.c:532)
+- `event=firmware.verify result=failed reason=no_profile profiles=%u fingerprint=controller:0x%08x,impl_vtable:0x%08x,cbhandler_vtable:0x%08x action=leave_stock_gal_untouched` (src/video_sink_hook.c:627)
+- `event=firmware.verify result=failed reason=profile_check name=%s check=%s ctor=0x%08x action=leave_stock_gal_untouched` (src/video_sink_hook.c:636)
+- `event=firmware.verify result=success profile=%s car_tested=%d controller_symbol=%p impl_vtable=0x%08x hidden_impl_ctor=0x%08x` (src/video_sink_hook.c:644)
 
 ## fix
 
@@ -528,7 +544,7 @@ Whether the phone's nav status is hidden.
 
 **Check:** Information.
 
-- `event=fix.hide_nav_status enabled=%d` (src/video_sink_hook.c:2959)
+- `event=fix.hide_nav_status enabled=%d` (src/video_sink_hook.c:3105)
 
 ## focus
 
@@ -678,10 +694,10 @@ The hook asked the phone for a keyframe.
 
 **Check:** skipped too_soon or no_focus are normal.
 
-- `event=idr.request how=%s result=skipped reason=too_soon` (src/video_sink_hook.c:3503)
-- `event=idr.request how=%s result=skipped reason=no_focus mode=%d` (src/video_sink_hook.c:3507)
-- `event=idr.request how=focus result=%s` (src/video_sink_hook.c:3518)
-- `event=idr.request how=ui result=%s` (src/video_sink_hook.c:3521)
+- `event=idr.request how=%s result=skipped reason=too_soon` (src/video_sink_hook.c:3649)
+- `event=idr.request how=%s result=skipped reason=no_focus mode=%d` (src/video_sink_hook.c:3653)
+- `event=idr.request how=focus result=%s` (src/video_sink_hook.c:3664)
+- `event=idr.request how=ui result=%s` (src/video_sink_hook.c:3667)
 
 ## init
 
@@ -702,9 +718,9 @@ A key injected from the input file.
 
 **Check:** failed: bad line in the input file.
 
-- `event=input.inject enabled=%d path=%s` (src/video_sink_hook.c:3138)
-- `event=input.inject result=failed reason=%s line=%s` (src/video_sink_hook.c:3161)
-- `event=input.inject result=sent channel=%u kind=%s code=%lu value=%d disp=%d last_bytes=%s` (src/video_sink_hook.c:3180)
+- `event=input.inject enabled=%d path=%s` (src/video_sink_hook.c:3284)
+- `event=input.inject result=failed reason=%s line=%s` (src/video_sink_hook.c:3307)
+- `event=input.inject result=sent channel=%u kind=%s code=%lu value=%d disp=%d last_bytes=%s` (src/video_sink_hook.c:3326)
 
 ## kombi
 
@@ -760,7 +776,7 @@ The phone asked to bind main-screen keys.
 
 **Check:** Information.
 
-- `event=main.input.binding channel=%u bytes=%u request=%s` (src/video_sink_hook.c:2747)
+- `event=main.input.binding channel=%u bytes=%u request=%s` (src/video_sink_hook.c:2882)
 
 ## nav
 
@@ -770,10 +786,38 @@ Route guidance data written for the cockpit arrows.
 
 **Check:** enabled=0: off. write failed: /tmp problem.
 
-- `event=nav.rgd enabled=%d path=%s` (src/video_sink_hook.c:216)
-- `event=nav.rgd action=remove why=%s result=%d` (src/video_sink_hook.c:226)
-- `event=nav.rgd action=write result=failed n=%lu` (src/video_sink_hook.c:242)
-- `event=nav.rgd seq=%u active=%d route_state=%d maneuver_type=%d angle=%d/%d side=%d dist=%u/%d road_len=%u` (src/video_sink_hook.c:248)
+- `event=nav.rgd enabled=%d path=%s` (src/video_sink_hook.c:217)
+- `event=nav.rgd action=remove why=%s result=%d` (src/video_sink_hook.c:227)
+- `event=nav.rgd action=write result=failed n=%lu` (src/video_sink_hook.c:243)
+- `event=nav.rgd seq=%u active=%d route_state=%d maneuver_type=%d angle=%d/%d side=%d dist=%u/%d road_len=%u` (src/video_sink_hook.c:249)
+
+### `nav.route`
+
+The route tile's data from the phone (0x8006/0x8007): on/off at start, what each notable message held, the route file written or removed.
+
+**Check:** enabled=0 setting=unset: GAL_NAV_ROUTE_STATE is not 1. warning=minor_below_6: the phone sends no route data, claim 1.6 or later. write failed: /tmp problem.
+
+- `event=nav.route enabled=%d path=%s setting=%s aap_minor=%u` (src/video_sink_hook.c:279)
+- `event=nav.route warning=minor_below_6 aap_minor=%u note=the_phone_sends_no_route_data_below_1.6` (src/video_sink_hook.c:282)
+- `event=nav.route action=remove why=%s result=%d` (src/video_sink_hook.c:293)
+- `event=nav.route action=write result=failed n=%lu` (src/video_sink_hook.c:326)
+- `event=nav.route seq=%u msg=0x%04x active=%d status=%d left_s=%ld dest_m=%ld dest_text="%s" units=%u eta="%s" step_m=%ld step_text="%s" steps=%u then=%d/%u/%u then_road_len=%u road_len=%u writes=%lu` (src/video_sink_hook.c:339)
+
+### `nav.route.fields`
+
+Where the fields of a route message were found (the first few messages).
+
+**Check:** Porting aid: compare with the phone's message layout if the tile shows wrong values.
+
+- `event=nav.route.fields msg=0x%04x status=0x%x state=0x%x state_step=0x%x state_dest=0x%x pos=0x%x pos_step=0x%x pos_dest=0x%x pos_dest_dist=0x%x bytes=%u hex=%s` (src/video_sink_hook.c:317)
+
+### `nav.route.state`
+
+The raw route state message (the first few).
+
+**Check:** Porting aid, with nav.route.fields.
+
+- `event=nav.route.state n=%lu steps=%u then=%d bytes=%u hex=%s` (src/video_sink_hook.c:353)
 
 ### `nav.step`
 
@@ -781,7 +825,7 @@ A navigation step from the phone.
 
 **Check:** Information.
 
-- `event=nav.step n=%lu from=0x%04x event=%u side=%u road_len=%u bytes=%u hex=%s` (src/video_sink_hook.c:2847)
+- `event=nav.step n=%lu from=0x%04x event=%u side=%u road_len=%u bytes=%u hex=%s` (src/video_sink_hook.c:2993)
 
 ### `nav.translate`
 
@@ -789,9 +833,9 @@ Phone navigation translated for the car's cluster.
 
 **Check:** dropped nothing_usable: the phone sent no turn data.
 
-- `event=nav.translate enabled=%d` (src/video_sink_hook.c:2818)
-- `event=nav.translate from=0x%04x action=dropped reason=nothing_usable` (src/video_sink_hook.c:2828)
-- `event=nav.translate from=0x%04x to=0x%04x bytes=%u->%d event=%u side=%u road_len=%u meters=%u seconds=%u status=%d n=%lu` (src/video_sink_hook.c:2859)
+- `event=nav.translate enabled=%d` (src/video_sink_hook.c:2964)
+- `event=nav.translate from=0x%04x action=dropped reason=nothing_usable` (src/video_sink_hook.c:2974)
+- `event=nav.translate from=0x%04x to=0x%04x bytes=%u->%d event=%u side=%u road_len=%u meters=%u seconds=%u status=%d n=%lu` (src/video_sink_hook.c:3005)
 
 ## off_file
 
@@ -811,9 +855,9 @@ Acks in own-decode mode.
 
 **Check:** Test mode only.
 
-- `event=own.ack result=unavailable symbol=ackFrames` (src/video_sink_hook.c:2334)
-- `event=own.ack result=dropped reason=session_gone count=%lu session=%d` (src/video_sink_hook.c:2367)
-- `event=own.ack count=%lu session=%d rc=%d` (src/video_sink_hook.c:2375)
+- `event=own.ack result=unavailable symbol=ackFrames` (src/video_sink_hook.c:2449)
+- `event=own.ack result=dropped reason=session_gone count=%lu session=%d` (src/video_sink_hook.c:2482)
+- `event=own.ack count=%lu session=%d rc=%d` (src/video_sink_hook.c:2490)
 
 ### `own.ack.guard`
 
@@ -821,7 +865,7 @@ Guard on the own-decode ack path.
 
 **Check:** Test mode only.
 
-- `event=own.ack.guard result=%s router_channel_manager=%d` (src/video_sink_hook.c:2296)
+- `event=own.ack.guard result=%s router_channel_manager=%d` (src/video_sink_hook.c:2411)
 
 ### `own.decode`
 
@@ -829,7 +873,7 @@ Own-decode had no payload.
 
 **Check:** Test mode only.
 
-- `event=own.decode result=no_payload seq=%lu header_len=%u` (src/video_sink_hook.c:2511)
+- `event=own.decode result=no_payload seq=%lu header_len=%u` (src/video_sink_hook.c:2626)
 
 ## player
 
@@ -904,8 +948,8 @@ The hook matched the main-screen controller.
 
 **Check:** controller=NULL or match=no: the hook could not find stock objects: porting issue.
 
-- `event=primary.check controller=NULL endpoint=%p` (src/video_sink_hook.c:552)
-- `event=primary.check controller=%p pending_primary=%p endpoint=%p match=%s` (src/video_sink_hook.c:571)
+- `event=primary.check controller=NULL endpoint=%p` (src/video_sink_hook.c:664)
+- `event=primary.check controller=%p pending_primary=%p endpoint=%p match=%s` (src/video_sink_hook.c:683)
 
 ### `primary.dpi`
 
@@ -913,8 +957,8 @@ Main-screen DPI override (GAL_PRIMARY_DPI).
 
 **Check:** ignored: value outside 60..400.
 
-- `event=primary.dpi result=ignored value=%s stock=%d reason=range_60_400` (src/video_sink_hook.c:3236)
-- `event=primary.dpi result=override stock=%d dpi=%lu` (src/video_sink_hook.c:3242)
+- `event=primary.dpi result=ignored value=%s stock=%d reason=range_60_400` (src/video_sink_hook.c:3382)
+- `event=primary.dpi result=override stock=%d dpi=%lu` (src/video_sink_hook.c:3388)
 
 ### `primary.register`
 
@@ -922,7 +966,7 @@ The main-screen sink registered.
 
 **Check:** result= should be ok.
 
-- `event=primary.register result=%s service=%u sink=%p impl=%p` (src/video_sink_hook.c:1150)
+- `event=primary.register result=%s service=%u sink=%p impl=%p` (src/video_sink_hook.c:1265)
 
 ## secondary
 
@@ -932,11 +976,11 @@ Building the cockpit (second) sink.
 
 **Check:** skipped no_firmware_profile: gal not supported. skipped disabled/second_sink_disabled: switched off in the config. failed: no free service id or memory.
 
-- `event=secondary.build result=skipped reason=disabled` (src/video_sink_hook.c:752)
-- `event=secondary.build result=skipped reason=second_sink_disabled` (src/video_sink_hook.c:756)
-- `event=secondary.build result=skipped reason=no_firmware_profile` (src/video_sink_hook.c:761)
-- `event=secondary.build result=failed reason=no_free_service_id` (src/video_sink_hook.c:786)
-- `event=secondary.build result=failed reason=out_of_memory` (src/video_sink_hook.c:806)
+- `event=secondary.build result=skipped reason=disabled` (src/video_sink_hook.c:864)
+- `event=secondary.build result=skipped reason=second_sink_disabled` (src/video_sink_hook.c:868)
+- `event=secondary.build result=skipped reason=no_firmware_profile` (src/video_sink_hook.c:873)
+- `event=secondary.build result=failed reason=no_free_service_id` (src/video_sink_hook.c:898)
+- `event=secondary.build result=failed reason=out_of_memory` (src/video_sink_hook.c:918)
 
 ### `secondary.config_advertised`
 
@@ -944,7 +988,7 @@ How many cockpit video configs were advertised to the phone.
 
 **Check:** Should be count=1.
 
-- `event=secondary.config_advertised count=%u expected=1 result=%s` (src/video_sink_hook.c:1001)
+- `event=secondary.config_advertised count=%u expected=1 result=%s` (src/video_sink_hook.c:1113)
 
 ### `secondary.impl`
 
@@ -952,7 +996,7 @@ The cockpit sink's implementation object has an unexpected vtable.
 
 **Check:** Porting issue: different gal build.
 
-- `event=secondary.impl result=failed impl=%p vtable=0x%08x expected=0x%08x` (src/video_sink_hook.c:891)
+- `event=secondary.impl result=failed impl=%p vtable=0x%08x expected=0x%08x` (src/video_sink_hook.c:1003)
 
 ### `secondary.impl_config`
 
@@ -960,7 +1004,7 @@ A value patched in the cockpit sink's config.
 
 **Check:** Only for porting.
 
-- `event=secondary.impl_config offset=0x%02x value=0x%08x` (src/video_sink_hook.c:950)
+- `event=secondary.impl_config offset=0x%02x value=0x%08x` (src/video_sink_hook.c:1062)
 
 ### `secondary.no_frames`
 
@@ -968,7 +1012,7 @@ The phone started the cockpit stream but sent no video.
 
 **Check:** Phone side: Android Auto version or phone setting; restart AA; check the phone supports a cluster display.
 
-- `event=secondary.no_frames elapsed_s=%ld service=%u channel_messages=%lu focus=%d input_service_messages=%lu hint=phone_started_playback_but_sent_no_video` (src/video_sink_hook.c:2924)
+- `event=secondary.no_frames elapsed_s=%ld service=%u channel_messages=%lu focus=%d input_service_messages=%lu hint=phone_started_playback_but_sent_no_video` (src/video_sink_hook.c:3070)
 
 ### `secondary.output_patch`
 
@@ -976,8 +1020,8 @@ The cockpit output was redirected to our displayable.
 
 **Check:** not_found: this build picks the display at open; the main screen is kept as stock.
 
-- `event=secondary.output_patch stage=impl offset=0x%02x from=%u to=%u result=success` (src/video_sink_hook.c:955)
-- `event=secondary.output_patch stage=impl result=not_found expected=yes reason=displayable_selected_at_open action=preserve_primary_route` (src/video_sink_hook.c:965)
+- `event=secondary.output_patch stage=impl offset=0x%02x from=%u to=%u result=success` (src/video_sink_hook.c:1067)
+- `event=secondary.output_patch stage=impl result=not_found expected=yes reason=displayable_selected_at_open action=preserve_primary_route` (src/video_sink_hook.c:1077)
 
 ### `secondary.register`
 
@@ -985,7 +1029,7 @@ The cockpit sink registered: size, fps, DPI, margins.
 
 **Check:** config= and dpi= are what the phone was offered for the cockpit.
 
-- `event=secondary.register result=%s service=%u sink=%p impl=%p primary_sink=%p primary_impl=%p independent_sink=%s independent_impl=%s config=%ux%u@%u dpi=%u margins=%ux%u viewing_distance=%u` (src/video_sink_hook.c:1016)
+- `event=secondary.register result=%s service=%u sink=%p impl=%p primary_sink=%p primary_impl=%p independent_sink=%s independent_impl=%s config=%ux%u@%u dpi=%u margins=%ux%u viewing_distance=%u` (src/video_sink_hook.c:1128)
 
 ### `secondary.renderer`
 
@@ -993,7 +1037,7 @@ Whether main and cockpit share one renderer.
 
 **Check:** shared=yes: the cockpit can't render on its own: the player route is needed.
 
-- `event=secondary.renderer primary_handler=%p primary_slot60=0x%08x secondary_handler=%p secondary_slot60=0x%08x crunstatemanager_vptr=0x%08x shared=%s` (src/video_sink_hook.c:938)
+- `event=secondary.renderer primary_handler=%p primary_slot60=0x%08x secondary_handler=%p secondary_slot60=0x%08x crunstatemanager_vptr=0x%08x shared=%s` (src/video_sink_hook.c:1050)
 
 ### `secondary.video_config`
 
@@ -1001,9 +1045,9 @@ The cockpit's video config (resolution, fps).
 
 **Check:** failed no_matching_resolution_fps: the phone did not offer that size or fps.
 
-- `event=secondary.video_config result=failed count=%u data=%p` (src/video_sink_hook.c:834)
-- `event=secondary.video_config result=success source=%s resolution_enum=%u fps=%u dpi=%u margins=%ux%u` (src/video_sink_hook.c:867)
-- `event=secondary.video_config result=failed reason=no_matching_resolution_fps count=%u resolution_enum=%u requested_fps=%u` (src/video_sink_hook.c:873)
+- `event=secondary.video_config result=failed count=%u data=%p` (src/video_sink_hook.c:946)
+- `event=secondary.video_config result=success source=%s resolution_enum=%u fps=%u dpi=%u margins=%ux%u` (src/video_sink_hook.c:979)
+- `event=secondary.video_config result=failed reason=no_matching_resolution_fps count=%u resolution_enum=%u requested_fps=%u` (src/video_sink_hook.c:985)
 
 ## service
 
@@ -1013,7 +1057,7 @@ The class of a registered service.
 
 **Check:** Only for porting.
 
-- `event=service.class service=%u vtable=0x%08x class=%s result=%d` (src/video_sink_hook.c:1143)
+- `event=service.class service=%u vtable=0x%08x class=%s result=%d` (src/video_sink_hook.c:1255)
 
 ### `service.register`
 
@@ -1021,7 +1065,7 @@ A video sink (primary = main screen, secondary = cockpit) registered with Androi
 
 **Check:** Both roles should appear once per session.
 
-- `event=service.register role=%s receiver=%p endpoint=%p service=%u` (src/video_sink_hook.c:1128)
+- `event=service.register role=%s receiver=%p endpoint=%p service=%u` (src/video_sink_hook.c:1240)
 
 ## stream
 
@@ -1084,7 +1128,7 @@ Whether frames are streamed to the player.
 
 **Check:** enabled=1 in the shipped mode.
 
-- `event=stream.mode enabled=%d` (src/video_sink_hook.c:171)
+- `event=stream.mode enabled=%d` (src/video_sink_hook.c:172)
 
 ### `stream.open`
 
@@ -1126,7 +1170,7 @@ Every few seconds: input fps, ack fps, send times, unacked.
 
 **Check:** input_fps ~30 and ack_fps close to it = healthy. ack_fps much lower: player slow. eagain high: player not reading.
 
-- `event=stream.timing frames=%lu window_ms=%ld input_fps=%.1f ack_fps=%.1f sends=%lu send_us_avg=%lu send_us_max=%lu eagain=%lu acked=%u ack_ms_avg=%u ack_ms_max=%u unacked=%u focus_state=%s fix=stream_timing` (src/video_sink_hook.c:2405)
+- `event=stream.timing frames=%lu window_ms=%ld input_fps=%.1f ack_fps=%.1f sends=%lu send_us_avg=%lu send_us_max=%lu eagain=%lu acked=%u ack_ms_avg=%u ack_ms_max=%u unacked=%u focus_state=%s fix=stream_timing` (src/video_sink_hook.c:2520)
 
 ### `stream.write`
 
@@ -1145,8 +1189,8 @@ A video config (resolution, fps, margins, DPI) was added for a sink.
 
 **Check:** The values the phone gets; compare with the expected window.
 
-- `event=video.config.add role=%s sink=%p resolution_enum=%d fps=%d margins=%dx%d dpi=%d form=5` (src/video_sink_hook.c:3257)
-- `event=video.config.add role=%s sink=%p resolution_enum=%d fps=%d margins=%dx%d dpi=%d decoder_depth=%d pixel_aspect_e4=%d` (src/video_sink_hook.c:3278)
+- `event=video.config.add role=%s sink=%p resolution_enum=%d fps=%d margins=%dx%d dpi=%d form=5` (src/video_sink_hook.c:3403)
+- `event=video.config.add role=%s sink=%p resolution_enum=%d fps=%d margins=%dx%d dpi=%d decoder_depth=%d pixel_aspect_e4=%d` (src/video_sink_hook.c:3424)
 
 ### `video.insets`
 
@@ -1154,13 +1198,13 @@ The insets (safe area) sent to the phone.
 
 **Check:** success is normal. clamped: insets were reduced to fit. too_long/failed: payload too big; insets not sent.
 
-- `event=video.insets result=skipped tag=%s reason=string_not_sso_or_not_empty vconf=%p len=%u cap=%u` (src/video_sink_hook.c:622)
-- `event=video.insets result=failed tag=%s reason=custom_payload_too_large len=%u` (src/video_sink_hook.c:629)
-- `event=video.insets result=too_long tag=%s top=%u bottom=%u left=%u right=%u ui_theme=%u` (src/video_sink_hook.c:652)
-- `event=video.insets result=clamped tag=%s top=%u bottom=%u left=%u right=%u len=%zu` (src/video_sink_hook.c:664)
-- `event=video.insets result=deferred_to_wire tag=%s top=%u bottom=%u left=%u right=%u ui_theme=%u len=%zu` (src/video_sink_hook.c:671)
-- `event=video.insets result=success tag=%s top=%u bottom=%u left=%u right=%u ui_theme=%u len=%zu` (src/video_sink_hook.c:679)
-- `event=video.insets result=mismatch vconf=%p res=%u fps=%u` (src/video_sink_hook.c:701)
+- `event=video.insets result=skipped tag=%s reason=string_not_sso_or_not_empty vconf=%p len=%u cap=%u` (src/video_sink_hook.c:734)
+- `event=video.insets result=failed tag=%s reason=custom_payload_too_large len=%u` (src/video_sink_hook.c:741)
+- `event=video.insets result=too_long tag=%s top=%u bottom=%u left=%u right=%u ui_theme=%u` (src/video_sink_hook.c:764)
+- `event=video.insets result=clamped tag=%s top=%u bottom=%u left=%u right=%u len=%zu` (src/video_sink_hook.c:776)
+- `event=video.insets result=deferred_to_wire tag=%s top=%u bottom=%u left=%u right=%u ui_theme=%u len=%zu` (src/video_sink_hook.c:783)
+- `event=video.insets result=success tag=%s top=%u bottom=%u left=%u right=%u ui_theme=%u len=%zu` (src/video_sink_hook.c:791)
+- `event=video.insets result=mismatch vconf=%p res=%u fps=%u` (src/video_sink_hook.c:813)
 
 ### `video.viewing_distance`
 
@@ -1168,7 +1212,7 @@ Viewing distance sent to the phone.
 
 **Check:** Information only.
 
-- `event=video.viewing_distance result=success tag=%s value=%u` (src/video_sink_hook.c:616)
+- `event=video.viewing_distance result=success tag=%s value=%u` (src/video_sink_hook.c:728)
 
 ## views
 
@@ -1202,8 +1246,8 @@ Sending new insets to the phone failed.
 
 **Check:** no_session: no phone connected.
 
-- `event=views.send result=fail reason=bad_payload` (src/video_sink_hook.c:3447)
-- `event=views.send result=fail reason=no_session` (src/video_sink_hook.c:3458)
+- `event=views.send result=fail reason=bad_payload` (src/video_sink_hook.c:3593)
+- `event=views.send result=fail reason=no_session` (src/video_sink_hook.c:3604)
 
 ### `views.switch`
 

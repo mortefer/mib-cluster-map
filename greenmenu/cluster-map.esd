@@ -684,7 +684,7 @@ keyValue
 
 keyValue
     value   String sys 0x00000000 0
-    label   "Without full frame. ON sets Android Auto 1.7: reboot after."
+    label   "A6/A7 C7.5 only. ON sets Android Auto 1.7: reboot after."
     poll    0
 
 script

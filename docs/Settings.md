@@ -224,7 +224,9 @@ turns it off and the green menu's switch refuses. The phone sends this data
 only from Android Auto 1.6, so with the tile on the unit claims 1.7
 (`GAL_DUALSCREEN_AAP_MINOR=7`, from the next start): the install does this
 in its settings copy, and the green menu's switch does it with a mark so OFF
-puts the old value back. 1.7 is a test: the cockpit's own turn arrows and
+puts the old value back. The hook reads only `GAL_` settings, so the tile's
+route data from the hook is switched by `GAL_NAV_ROUTE_STATE=1`, which the
+install and the switch set with it (`0` again when it is off). 1.7 is a test: the cockpit's own turn arrows and
 the HUD then depend on the hook's translation of the newer messages, and
 phone calls should be checked. Drawn with OpenGL, as the speed badge, so
 with Audi's hardware decoder it needs `GAL_PLAYER_NVSS_DIRECT=0` (the
