@@ -27,6 +27,12 @@
  * the green menu places the tile (ROUTE_MOVE says so) it shows sample text on
  * the last teal, or a default one, so it can be placed at a standstill.
  *
+ * Height: Google's card grows (one line, distance over street, a row of
+ * lanes on top), so the tile reads the card's teal up and down the same
+ * column (route_card_span) and takes its top and height once two readings
+ * agree. The text keeps the knob's size; a taller card only gives the strip
+ * room. Without a reading the tile keeps the knob's place and size.
+ *
  * Text: Roboto Medium (player/route_font.h, tools/make_route_font.py),
  * scaled down with an area average. The turn: the Material Symbols icon
  * Google shows for the manoeuvre (route_icon_for), or for one with none
@@ -87,6 +93,7 @@ static bool g_routeHave = false, g_routeSample = false;
 static uint64_t g_routeReadUs = 0, g_routeSampledUs = 0;
 static unsigned g_routeTeal = 0;          /* RRGGBB read from the card, 0 = none */
 static bool g_routeTealOk = false;
+static int g_routeCard[2] = { -1, -1 };   /* Google's card as measured: top, height (-1 unknown) */
 #define ROUTE_DEFAULT_TEAL 0x1E8E7Eu
 #define ROUTE_COLOUR_LOGS 300
 /* Google's day look: the strip white, the numbers dark. Told from the map's
@@ -422,16 +429,19 @@ static float route_shape(float fx, float fy, int w, int h, float r) {
  * units smaller and grey. A line too wide for the tile shrinks to fit.
  * Without a next step, no header: the same two lines centred in the tile. */
 #define ROUTE_HEAD (1.0f / 3.0f)
-static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool withThen,
+/* The picture is w x h; the text and header are laid out for a tile sz high
+ * (the knob's size), so a taller card gives the strip room, not bigger text. */
+static bool route_render(int w, int h, int sz, const RouteData& d, unsigned teal, bool withThen,
                          const char* l1, const char* l2, const char* l3) {
     unsigned char* px = (unsigned char*)malloc((size_t)w * h * 4);
     float* ink = (float*)calloc((size_t)w * h, sizeof(float));
     float* dim = (float*)calloc((size_t)w * h, sizeof(float));
     if (!px || !ink || !dim) { free(px); free(ink); free(dim); return false; }
-    const float r = h * 0.12f;                    /* the card's corner radius, about */
-    const float head = h * ROUTE_HEAD;            /* the header's height, with or without it */
+    if (sz > h) sz = h;
+    const float r = sz * 0.12f;                   /* the card's corner radius, about */
+    const float head = sz * ROUTE_HEAD;           /* the header's height, with or without it */
     const int split = withThen ? (int)(head + 0.5f) : 0;
-    const float pad = h * 0.12f;
+    const float pad = sz * 0.12f;
     if (withThen) {
         float tpx = head * 0.66f;                 /* "THEN" */
         route_text(ink, w, h, "THEN", pad, head * 0.5f + tpx * 0.355f, tpx, true);
@@ -451,7 +461,10 @@ static bool route_render(int w, int h, const RouteData& d, unsigned teal, bool w
      * of the tile when there is none. */
     char line2[2 * ROUTE_TEXT + 8];
     snprintf(line2, sizeof line2, "%s%s%s", l2, l2[0] && l3[0] ? " \xc2\xb7 " : "", l3);
-    const float body = h - head, top = withThen ? (float)split : (h - body) / 2.0f;
+    /* body: the text's own room at the knob's size; the extra height of a
+     * taller card goes evenly above and below it. */
+    const float body = sz - head, room = withThen ? h - (float)split : (float)h;
+    const float top = (withThen ? (float)split : 0.0f) + (room - body) / 2.0f;
     const float maxW = w - 2.0f * pad * 0.6f;
     struct { const char* t; float px, base; } lines[2] = {
         { l1, body * 0.50f, top + body * 0.53f },
@@ -600,6 +613,34 @@ static bool route_sample(int winW, int winH, int x, int y, unsigned* rgb) {
     int r = p[0], g = p[1], b = p[2];
     /* teal: green and blue well over red, not too dark */
     return g - r >= 40 && b - r >= 25 && g + b >= 120;
+}
+
+/* Google's card's top and height at column x, from a point y known to be on
+ * it: the teal run up and down from there, over gaps of up to ROUTE_GAP
+ * rows (a lane arrow or a letter crossing the column). One read of the
+ * column. False if the column cannot be read. */
+#define ROUTE_GAP 6
+static bool route_card_span(int winW, int winH, int x, int y, int* top, int* height) {
+    if (x < 0 || x >= winW || y < 0 || y >= winH || winH > 2048) return false;
+    static unsigned char col[2048 * 4];
+    glReadPixels(x, 0, 1, winH, GL_RGBA, GL_UNSIGNED_BYTE, col);
+    /* row yy from the top is GL row winH - 1 - yy */
+    auto teal = [&](int yy) {
+        const unsigned char* p = col + (size_t)(winH - 1 - yy) * 4;
+        int r = p[0], g = p[1], b = p[2];
+        return g - r >= 40 && b - r >= 25 && g + b >= 120;
+    };
+    if (!teal(y)) return false;
+    int t = y, b = y;
+    for (int yy = y - 1, gap = 0; yy >= 0 && gap <= ROUTE_GAP; --yy) {
+        if (teal(yy)) { t = yy; gap = 0; } else ++gap;
+    }
+    for (int yy = y + 1, gap = 0; yy < winH && gap <= ROUTE_GAP; ++yy) {
+        if (teal(yy)) { b = yy; gap = 0; } else ++gap;
+    }
+    *top = t;
+    *height = b - t + 1;
+    return true;
 }
 
 /* The map's brightness (0-255) just under Google's card: the middle of five
@@ -756,6 +797,23 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
             LOG("route tile: %s look (map brightness %d under the card)", day ? "day" : "night", luma);
         g_routeDay = day;
         g_routeTealOk = ok;
+        /* The card's height: taken once two readings in a row agree (within
+         * 2 px), so Google's own animation does not make the tile twitch. */
+        static int s_lastTop = -1, s_lastH = -1;
+        int ct = -1, ch = -1;
+        if (ok && route_card_span(winW, winH, x - 6, y + size / 4, &ct, &ch) && ch >= ROUTE_MIN &&
+            ch <= winH / 2) {
+            if (abs(ct - s_lastTop) <= 2 && abs(ch - s_lastH) <= 2 &&
+                (ct != g_routeCard[0] || ch != g_routeCard[1])) {
+                if (abs(ch - g_routeCard[1]) > 2 || abs(ct - g_routeCard[0]) > 2)
+                    LOG("route tile: Google's card %d px high from %d down (the tile follows it)", ch, ct);
+                g_routeCard[0] = ct; g_routeCard[1] = ch;
+            }
+            s_lastTop = ct; s_lastH = ch;
+        } else if (!ok) {
+            s_lastTop = s_lastH = -1;
+            g_routeCard[0] = g_routeCard[1] = -1;
+        }
         if (ok) {
             /* steady: a small change (video noise) does not redraw it */
             int dr = (int)((rgb >> 16) & 255) - (int)((g_routeTeal >> 16) & 255);
@@ -787,18 +845,26 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
     if (s_why != 0) LOG("route tile: shown%s", sample ? " (sample text, placing)" : "");
     s_why = 0;
 
+    /* Height and top: Google's card's as measured, else the knob's. */
+    int th = size, ty = y;
+    if (!sample && g_routeCard[1] > 0) {
+        th = g_routeCard[1];
+        ty = g_routeCard[0];
+        if (ty + th > winH) ty = winH - th;
+        if (ty < 0) ty = 0;
+    }
     char key[256];
-    snprintf(key, sizeof key, "%dx%d|%06X|%d%d|%d/%d/%d|%s|%s|%s", width, size, teal, withThen, g_routeDay,
+    snprintf(key, sizeof key, "%dx%d/%d|%06X|%d%d|%d/%d/%d|%s|%s|%s", width, th, size, teal, withThen, g_routeDay,
              d.thenType, d.thenExit, d.thenAngle, l1, l2, l3);
     if (!g_routeTex || strcmp(key, g_routeShownKey) != 0) {
-        if (!overlay_program() || !route_render(width, size, d, teal, withThen, l1, l2, l3)) {
+        if (!overlay_program() || !route_render(width, th, size, d, teal, withThen, l1, l2, l3)) {
             LOGE("route tile: could not be drawn; off");
             g_routeFailed = true;
             return;
         }
         snprintf(g_routeShownKey, sizeof g_routeShownKey, "%s", key);
     }
-    float x0 = (float)x, y0 = (float)y;
+    float x0 = (float)x, y0 = (float)ty;
     glUseProgram(g_splashProg);
     glActiveTexture(GL_TEXTURE3);
     glUniform1i(g_splashTexLoc, 3);
@@ -806,7 +872,7 @@ static void route_draw(int winW, int winH, uint64_t nowUs) {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnableVertexAttribArray(g_splashPos);
     glEnableVertexAttribArray(g_splashUv);
-    splash_quad(x0, y0, x0 + width, y0 + size, winW, winH, g_routeTex, 1, 1, 1, 1);
+    splash_quad(x0, y0, x0 + width, y0 + th, winW, winH, g_routeTex, 1, 1, 1, 1);
     glDisableVertexAttribArray(g_splashPos);
     glDisableVertexAttribArray(g_splashUv);
     glDisable(GL_BLEND);
