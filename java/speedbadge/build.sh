@@ -40,7 +40,7 @@ fi
 [ -n "$ASM_JAR" ] && [ -f "$ASM_JAR" ] || { echo "ERROR: ASM jar not found; set ASM_JAR"; exit 1; }
 OURS=('local/clustermap/SpeedBadge.class' 'local/clustermap/CarSpeed.class' 'local/clustermap/CarSign.class'
       'local/clustermap/SpeedPlace.class' 'local/clustermap/SpeedPlaceFilter.class'
-      'local/clustermap/StreetLabel.class')
+      'local/clustermap/StreetLabel.class' 'local/clustermap/CarClock.class')
 
 if [ -n "${IBM_JDK_DIR:-}" ]; then
     [ -x "$IBM_JDK_DIR/bin/javac" ] || { echo "ERROR: no javac in IBM_JDK_DIR=$IBM_JDK_DIR"; exit 1; }
@@ -71,6 +71,11 @@ else
     fi
 fi
 
+# Every class built from src/ goes in the jar: one left out of OURS is
+# missing on the unit (NoClassDefFoundError at its first use).
+while IFS= read -r c; do
+    case " ${OURS[*]} " in *" $c "*) ;; *) echo "ERROR: $c is built but not in OURS (it would be missing from the jar)"; exit 1 ;; esac
+done < <(cd "$T/classes" && find local -name '*.class' | sort)
 for c in "${OURS[@]}"; do
     f="$T/classes/$c"
     [ -f "$f" ] || { echo "ERROR: $c was not built"; exit 1; }

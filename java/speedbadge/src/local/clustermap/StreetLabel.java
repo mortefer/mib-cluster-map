@@ -99,6 +99,7 @@ public final class StreetLabel implements Runnable, InvocationHandler {
     /* The worker: the setting, the wrap, and the car's own street for the log. */
     public void run() {
         String mode = null, lastStreet = null, failed = null;
+        boolean clockDead = false;
         capsMode = null;
         while (true) {
             try {
@@ -118,7 +119,16 @@ public final class StreetLabel implements Runnable, InvocationHandler {
                     log(SpeedBadge.cat("street label (mib-cluster-map): ", m));
                     mode = m;
                 }
-                CarClock.poll();
+                /* The car's clock for the route tile is a side job: if it
+                 * fails, the label is still placed. Logged once. */
+                if (!clockDead) {
+                    try {
+                        CarClock.poll();
+                    } catch (Throwable t) {
+                        clockDead = true;
+                        log(SpeedBadge.cat("car clock off for this start: ", t));
+                    }
+                }
                 Object cs = clusterService();
                 Object km = cs == null ? null : field(cs, "komoManager");
                 if (km == null) {
