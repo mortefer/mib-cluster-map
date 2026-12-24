@@ -551,7 +551,8 @@ one module with the other.
 Cars with an MMI touchpad. Car-tested on an A6/A7 C7.5 `K3663`; the newer
 Audi interface (A4/A5/Q5/Q7, A3, Q2) is built from its firmware and not
 tried in a car yet. A knob-only control panel, and VW, SEAT and Skoda units,
-keep everything stock; CarPlay is not affected. After upstream PR #334.
+keep everything stock. CarPlay has its own switch (below). After upstream
+PR #334.
 
 `1`: on the Android Auto screen the touchpad moves a round cursor over the
 picture, and a tap sends a touch to the phone at the cursor. The knob, BACK
@@ -559,8 +560,8 @@ and the soft keys work as before, and using the knob hides the cursor. The
 phone has to be told the car has a touchscreen, or it ignores the taps. That
 happens only when the unit starts, so **reboot after switching it on or
 off**. Its jar, `ClusterMapAaTouch.jar`, is started by `ClusterMapStart.jar`.
-The install adds both only while this (or `CLUSTERMAP_AA_INPUT_LOG`) is
-`1`, so switching it on takes one install and a reboot; with it off, an
+The install adds both only while this (or `CLUSTERMAP_CP_TOUCH_CURSOR`, or
+`CLUSTERMAP_AA_INPUT_LOG`) is `1`, so switching it on takes one install and a reboot; with it off, an
 install takes them out again. Only on the interfaces (`lsd.jxe`) they were
 checked against, the ones with the stock class; any other is skipped, and
 `update_result.txt` says why. Log:
@@ -590,9 +591,19 @@ Green menu: `ClusterMapTouchpad`. The other settings count within 2 s:
   - `2` is always the dark dot, `3` always the white one.
 
   Entries 15 to 18.
+- `CLUSTERMAP_CP_TOUCH_CURSOR`: the same cursor in CarPlay, with the
+  settings above (shipped: off; not tried in a car yet). While it is on, the
+  iPhone is told at each connection that the car has a touchscreen, on top
+  of the knob and touchpad, so a tap touches what is under the cursor, a
+  press held still drags, and an edge tap moves CarPlay's focus. It counts
+  from the iPhone's next connection: plug it in again, no reboot. Until
+  then, and on a unit where CarPlay's interface was not checked (only the
+  A6/A7 C7.5 K3663 and P3634, and the Chinese K1006 and K0730 so far), the
+  touchpad stays stock in CarPlay; the log says why. Entries 19 and 20. How
+  it works: [docs/research/carplay_cursor.md](research/carplay_cursor.md).
 - `CLUSTERMAP_AA_INPUT_LOG`: a log-only test of the keys and touchpad
   events (`/tmp/clustermap-aainput.log`), for units whose pad reports
-  differently. Entries 6 to 8.
+  differently; it also logs what CarPlay is told and sent. Entries 6 to 8.
 
 Testing on another car: [Testers.md](Testers.md).
 

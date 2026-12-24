@@ -611,7 +611,7 @@ screen ClusterMapTouchpad ClusterMap
 
 keyValue
     value   String sys 0x00000000 0
-    label   "mib-cluster-map: MMI touchpad as a cursor in Android Auto."
+    label   "mib-cluster-map: MMI touchpad as a cursor in Android Auto and CarPlay."
     poll    0
 
 keyValue
@@ -690,3 +690,11 @@ script
 script
     value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/aa_touch_look_dark.sh"
     label   "18. Cursor look: for a dark picture (white dot)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/cp_touch_cursor_on.sh"
+    label   "19. CarPlay cursor ON (plug the iPhone in again)"
+
+script
+    value   sys 1 0x0100 "/fs/sda0/ClusterMap/GEM/cp_touch_cursor_off.sh"
+    label   "20. CarPlay cursor OFF (plug the iPhone in again)"
