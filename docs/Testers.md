@@ -1,12 +1,13 @@
-# Testing the speed badge (and the touchpad cursor)
+# Testing the speed badge and the touchpad cursor
 
 These features are being tried on as many head units and cockpits as
 possible. What you send back becomes built-in places for your car, and
-tells us whether your unit's firmware works. It takes one install and a
-short drive.
+tells us whether your unit's firmware and touchpad work. It takes one
+install and a short drive.
 
-The install adds the speed badge's files (`ClusterMapStart.jar`,
-`ClusterMapSpeed.jar`) only once the badge is switched on, and only on a
+The install adds a feature's files (`ClusterMapStart.jar`, with
+`ClusterMapSpeed.jar` for the badge and `ClusterMapAaTouch.jar` for the
+cursor) only once it is switched on, and only on a
 unit whose interface they were checked against; `update_result.txt` on the
 card says which. If Android Auto stops working after the install, uninstall
 (green menu > ClusterMap > 4) and tell us your train (first line of
@@ -14,8 +15,10 @@ card says which. If Android Auto stops working after the install, uninstall
 
 ## 1. Install
 
-1. Switch the badge on: green menu > ClusterMap > ClusterMapSpeed > **1**
-   (or set `CLUSTERMAP_SPEED_BADGE=1` in the card's `gal_dualscreen.conf`).
+1. Switch on what you test: the badge in green menu > ClusterMap >
+   ClusterMapSpeed > **1**, the cursor in ClusterMap > ClusterMapTouchpad >
+   **1** (or set `CLUSTERMAP_SPEED_BADGE=1` and `CLUSTERMAP_AA_TOUCH_CURSOR=1`
+   in the card's `gal_dualscreen.conf`).
 2. Copy the package to the SD card as usual and install it (see
    [Install.md](Install.md)). Reboot.
 3. Read `update_result.txt` on the card: the `Own features:` line says
@@ -51,14 +54,53 @@ Green menu > ClusterMap > **ClusterMapSpeed**:
    anything odd: a wrong speed, a limit that differs from the cockpit's sign,
    red digits when not speeding.
 
-## 3. Send the logs
+## 3. Touchpad cursor (cars with an MMI touchpad)
+
+Green menu > ClusterMap > **ClusterMapTouchpad**:
+
+| Entry | What it does |
+|---|---|
+| 1 / 2 | Cursor ON / OFF |
+| 3 | Cursor speed: turn the knob, press it to save (40-200 %) |
+| 4 | Cursor speed back to normal (120 %) |
+| 5 | Status and the log's last lines |
+| 6 / 7 / 8 | Test log of keys and touchpad: on / off / status |
+
+1. Choose **1**, then **reboot**: the cursor moves straight away, but the
+   phone only accepts taps when it was told of a touchscreen at the unit's
+   start.
+2. On the Android Auto screen: move a finger on the touchpad and a round
+   cursor follows; a tap clicks there. The knob, BACK and the soft keys work
+   as before. Try a few apps: maps, media, messages.
+   A tap close to the pad's edge (up, down, left, right) moves Android
+   Auto's focus instead and hides the cursor, to use with the knob; turning
+   the knob hides it too. Tap nearer the middle to click.
+   To drag (pan a map, scroll, move a slider): press in the middle, hold
+   still for a moment, then move (held without moving it is a long press).
+   The dot grows a little for a moment at each click, and stays bigger
+   while a drag or long press holds.
+   The green menu has other ways (12 to 14), and the cursor's look (15 to
+   18) for a phone set to a fixed light or dark look.
+3. Set a speed you like (3) and note it; tell us if it jumps, drags, or
+   moves the wrong way.
+4. If nothing moves at all, switch the test log on (6), swipe, tap and circle
+   on the touchpad for a minute, then save the logs.
+
+A6/A7 C7.5 is car-tested. The newer interface (A4/A5/Q5/Q7, A3, Q2) is built
+from its firmware and **not tried in a car yet**, so there please also tell us:
+whether the dot shows over Android Auto's picture, whether it runs the same
+way as your finger, and whether a tap lands under the dot. A control panel
+with only a knob, and VW, SEAT and Skoda units, stay as they are.
+
+## 4. Send the logs
 
 1. Green menu > ClusterMap > **3. Save logs to SD**, before switching off
    (the logs live in memory until then).
 2. Send the newest `ClusterMap/run_logs/<number>` folder, the
    `speed_badge_places.txt` next to it and `update_result.txt`, with a photo
    of the cockpit showing the badge if you can. Say which car, which
-   cockpit and whether you use Android Auto or CarPlay.
+   cockpit, which touchpad (on the console, or on top of the knob) and
+   whether you use Android Auto or CarPlay.
 
 What we read in them:
 
@@ -68,3 +110,5 @@ What we read in them:
 | `clustermap-speedbadge.log` | whether the car's speed, the camera's traffic signs and the navigation's limit reach the unit (`speed from:`, `camera sign`, `limit:` lines) |
 | `speed_badge_places.txt` | where you placed the badge, on which window size |
 | `clustermap-speedbadge.where` | where the player drew it |
+| `clustermap-aatouch.log` | whether the touchpad gave finger moves, the cursor's speed, the taps sent, and whether the phone was told of a touchscreen (`announce:`) |
+| `clustermap-aainput.log` | (test log) every key and touchpad event as the unit sees it |

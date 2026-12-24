@@ -2259,6 +2259,13 @@ fi
 #                          (player/badge.h), the route tile's knob placement
 #                          and the car's clock (its time zone);
 #                          CLUSTERMAP_SPEED_BADGE=1 or CLUSTERMAP_ROUTE_TILE=1
+#   ClusterMapAaTouch.jar  the touchpad cursor; CLUSTERMAP_AA_TOUCH_CURSOR=1
+#                          (the start jar then hands Android Auto the
+#                          cursor's touchscreen), CLUSTERMAP_CP_TOUCH_CURSOR=1
+#                          (CarPlay's), or the test log CLUSTERMAP_AA_INPUT_LOG=1
+#   ClusterMapSoftkeys.jar the four soft keys around the knob as a D-pad,
+#                          in Android Auto and CarPlay;
+#                          CLUSTERMAP_SOFTKEY_DPAD=1
 # A feature's jar is added only while one of its settings is 1, and the
 # start jar only with one of them; with every setting off nothing is added,
 # and what this installer added before is taken out again (only where it put
@@ -2271,7 +2278,7 @@ fi
 # P5098. VW, SEAT, Skoda and the older Audi firmwares have no such class;
 # any other build is skipped and the install says why.
 OWN_JAVA_LSD_SIZES="44688282 44686159 44051746 58131096 58138568 60618295 60645336 60653771 43229093 58125000"
-OWN_FEATURES="speed:CLUSTERMAP_SPEED_BADGE+CLUSTERMAP_ROUTE_TILE:ClusterMapSpeed.jar"
+OWN_FEATURES="speed:CLUSTERMAP_SPEED_BADGE+CLUSTERMAP_ROUTE_TILE:ClusterMapSpeed.jar touch:CLUSTERMAP_AA_TOUCH_CURSOR+CLUSTERMAP_CP_TOUCH_CURSOR+CLUSTERMAP_AA_INPUT_LOG:ClusterMapAaTouch.jar softkeys:CLUSTERMAP_SOFTKEY_DPAD:ClusterMapSoftkeys.jar"
 OWN_LSD=`file_size /ifs/lsd.jxe`
 OWN_FITS=0
 for OWN_SIZE in $OWN_JAVA_LSD_SIZES; do
@@ -2329,7 +2336,7 @@ done
 if [ -n "$OWN_ADDED" ]; then
     echo "Own features: $OWN_ADDED added for $OWN_ASKED (checked against this unit's interface); they start after the reboot."
 elif [ -z "$OWN_ASKED" ]; then
-    echo "Own features: none switched on, nothing added (the speed: ClusterMap > ClusterMapSpeed > ON; the route tile: ClusterMap > ClusterMapRoute > ON; then install again)."
+    echo "Own features: none switched on, nothing added (the speed: ClusterMap > ClusterMapSpeed; the route tile: ClusterMap > ClusterMapRoute; the cursor: ClusterMap > ClusterMapTouchpad; the soft keys: CLUSTERMAP_SOFTKEY_DPAD=1 on the card; then install again)."
 elif [ "$OWN_FITS" != 1 ]; then
     echo "Own features: not added for $OWN_ASKED, this unit's interface (lsd.jxe, ${OWN_LSD:-unreadable} bytes, $TRAIN) is not one they were checked against."
 elif [ "$OWN_CAN" != 1 ]; then
