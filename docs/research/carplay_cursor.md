@@ -6,6 +6,13 @@ C7.5. Built (2026-12-24, `CpTouch`, `CLUSTERMAP_CP_TOUCH_CURSOR`) before the
 log-only drive, so the first CarPlay drive tests it and logs what the probe
 would have.
 
+**Car-tested (2026-12-25, K3663, iPhone on a cable; drives 25 and 26):** it
+works. The iPhone took the touchscreen (`input features 9 -> 13`), the cursor
+shows over CarPlay, taps land under it, a drag pans the map and lists scroll,
+edge taps move CarPlay's focus, and the soft-key D-pad works in CarPlay too.
+Still to try: plugging the iPhone in again mid-drive, and OFF (menu 20) taking
+CarPlay back to stock. Wireless CarPlay: not tried (the car has none).
+
 **Answer: yes, it looks possible without replacing a stock class.** The
 cursor's drawing and pad handling carry over. Two things are new: telling
 the iPhone that the car has a touchscreen, and sending the taps through
@@ -126,6 +133,12 @@ field of type `DSICarplay` under the controller. That has to be checked
 train by train, as `OWN_JAVA_LSD_SIZES` does for the other features.
 
 ## Open questions (to answer before or during the first car test)
+
+Answered on the first drive (2026-12-25): phone kind 1 on screen 240000; J9
+lets the field be set (the service was wrapped); the touch space is a custom
+resolution (3) of 780x468, mapped from the display; iOS took the touches
+with knob and touchpad still announced; the HMI cursor draws over the
+CarPlay video. The notes below are kept as they were asked.
 
 - **Phone kind:** the phone kind number (model 1122) and screen id while
   CarPlay shows. `AaInputLog` can log them on one drive with CarPlay.
