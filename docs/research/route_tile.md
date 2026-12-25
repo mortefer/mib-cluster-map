@@ -26,6 +26,13 @@ grows with it and crowds the cockpit, so the tile is kept: on the A6/A7 C7.5
 only for now (`train_c75` in scripts/lib_unit.sh: the `AU57x` trains and the
 Taiwanese `AUG11` ones), with full frame or without.
 
+Tried again live (2026-12-25, K3663, drive 26, a test menu entry since
+removed): with a route running, three sets of insets were sent one after the
+other without reconnecting: 40,100,127,95 (the 2026-11-21 values, sent as
+0,14,205,153 in full frame), K3341's 110,127,127,127 from #335 (31,58,205,205)
+and the owner's own (0,31,205,153). None gave a layout worth keeping, so the
+tile stays and the insets stay the owner's.
+
 A second feature was to hide the car's own street label at the bottom of
 the cockpit map ("E28/Galvės gatvė") and draw the street ourselves. It was
 tried in four drives and dropped (2026-12-24): the text can be blanked, its
