@@ -1,5 +1,5 @@
 #!/bin/bash
-# The Android Auto touchpad cursor (ClusterMapAaTouch.jar) against stand-ins
+# The touchpad cursor for Android Auto and CarPlay (ClusterMapAaTouch.jar) against stand-ins
 # of the stock classes, loaded by a class loader of its own as on the unit:
 #  - the pad's events as AaTouch takes them: a tap clicks, a swipe moves the
 #    cursor (slow and fast), an edge tap is a focus arrow by
@@ -13,6 +13,10 @@
 #    stock's answers with it off;
 #  - the cursor's look (CLUSTERMAP_AA_TOUCH_LOOK): the cockpit picture, the
 #    car's design, the fixed looks;
+#  - CarPlay (CpTouch): the touchscreen added to what the iPhone is told only
+#    with its cursor on, taps, drags and arrows to the stock service, the
+#    window's offset and scale, everything else handed on, the stock service
+#    put back when off, and a train built otherwise left alone;
 #  - the settings' parsing and the timings the car tests settled.
 #
 #   tests/aatouch_logic_test.sh [ClusterMapAaTouch.jar]
@@ -159,6 +163,7 @@ public class Run {
         System.setProperty("clustermap.aatouch.log", dir + "/aatouch.log");
         conf(confPath, "CLUSTERMAP_AA_TOUCH_CURSOR=1\n");
         older(jar, fakes, confPath);
+        carplay(jar, fakes);
         newer(jar, fakes, confPath);
         if (fails > 0) {
             System.out.println(fails + " failed");
@@ -348,6 +353,167 @@ public class Run {
         mode.set(null, 3);
         check("always for a dark picture (3): white", white(), true);
 
+    }
+
+    /* What the stock CarPlay controller holds, by the field names CpTouch looks for. */
+    static class Holder {
+        volatile Object dsi;
+    }
+
+    static class Controller {
+        final Holder dsiCarplayProxy = new Holder();
+    }
+
+    /* The controllers that hold the service themselves (K3341, K3346, P3241, K3331). */
+    static class DirectController {
+        volatile Object dsiCarplay;
+    }
+
+    /* A stock CarPlay service that notes what reaches it. */
+    static Object stockCarplay(final StringBuffer seen, Class<?> dsi) {
+        return java.lang.reflect.Proxy.newProxyInstance(stock, new Class<?>[] {dsi}, new InvocationHandler() {
+            public Object invoke(Object p, Method m, Object[] a) throws Throwable {
+                String n = m.getName();
+                if (n.equals("startService")) {
+                    seen.append("start ").append(a[0].getClass().getField("inputFeatures").getInt(a[0]));
+                } else if (n.equals("postTouchEvent")) {
+                    Object f = Array.get(a[2], 0);
+                    seen.append("touch ").append(a[0]).append('/').append(a[1]).append(" at ")
+                            .append(f.getClass().getMethod("getX").invoke(f)).append(',')
+                            .append(f.getClass().getMethod("getY").invoke(f));
+                } else if (n.equals("postButtonEvent")) {
+                    seen.append("button ").append(a[0]).append('/').append(a[1]);
+                } else if (n.equals("postRotaryEvent")) {
+                    if (((Integer) a[0]).intValue() == 99) throw new IllegalStateException("stock says no");
+                    seen.append("rotary ").append(a[0]);
+                }
+                seen.append("; ");
+                return null;
+            }
+        });
+    }
+
+    static String took(StringBuffer seen) {
+        String s = seen.toString().trim();
+        seen.setLength(0);
+        return s;
+    }
+
+    /* CarPlay's side of the cursor, on the A6/A7 C7.5's interface. */
+    static void carplay(String jar, String fakes) throws Exception {
+        load(jar, fakes, "old");
+        Class<?> cp = touch.getClassLoader().loadClass("local.clustermap.CpTouch");
+        Class<?> dsi = stock.loadClass("org.dsi.ifc.carplay.DSICarplay");
+        Class<?> cfgClass = stock.loadClass("org.dsi.ifc.carplay.ServiceConfiguration");
+        Class<?>[] none = {}, probe = {boolean.class}, xy = {int.class, int.class, int.class};
+        Method start = dsi.getMethod("startService", cfgClass), rotary = dsi.getMethod("postRotaryEvent", int.class);
+        StringBuffer seen = new StringBuffer();
+        Object service = stockCarplay(seen, dsi);
+        Controller c = new Controller();
+        c.dsiCarplayProxy.dsi = service;
+        field(cp, "controller").set(null, c);
+        field(unit, "width").set(null, 1024);
+        field(unit, "height").set(null, 480);
+
+        // Not on for this connection: the iPhone is told what stock tells it.
+        call(cp, "round", probe, false);
+        Object ours = c.dsiCarplayProxy.dsi;
+        check("carplay: the stock service is wrapped", ours != service, true);
+        call(cp, "round", probe, false);
+        check("carplay: once, not again each round", c.dsiCarplayProxy.dsi == ours, true);
+        Object cfg = cfgClass.getConstructor().newInstance();
+        Field features = cfgClass.getField("inputFeatures");
+        features.setInt(cfg, 9);
+        start.invoke(ours, cfg);
+        check("carplay cursor off: knob and touchpad, as stock", took(seen), "start 9;");
+        check("carplay cursor off: not announced", field(cp, "announced").get(null), false);
+
+        // On: a touchscreen on top.
+        set("cpWanted", Boolean.TRUE);
+        cfgClass.getField("screenResolution").setInt(cfg, 3);
+        cfgClass.getField("xResolution").setInt(cfg, 800);
+        cfgClass.getField("yResolution").setInt(cfg, 400);
+        cfgClass.getField("xOffset").setInt(cfg, 100);
+        cfgClass.getField("yOffset").setInt(cfg, 40);
+        start.invoke(ours, cfg);
+        check("carplay cursor on: a touchscreen added", took(seen), "start 13;");
+        check("carplay cursor on: announced", field(cp, "announced").get(null), true);
+
+        call(cp, "touch", xy, 1, 500, 240);
+        call(cp, "touch", xy, 0, 500, 240);
+        check("carplay: a tap is a finger down and up, by the window's offset", took(seen), "touch 1/1 at 400,200; touch 1/0 at 400,200;");
+        call(cp, "touch", xy, 1, 20, 479);
+        check("carplay: never outside the window", took(seen), "touch 1/1 at 0,399;");
+        call(cp, "button", new Class<?>[] {int.class}, 5);
+        check("carplay: an arrow is pressed and released", took(seen), "button 5/0; button 5/1;");
+        cfgClass.getField("screenResolution").setInt(cfg, 0);
+        features.setInt(cfg, 9);
+        start.invoke(ours, cfg);
+        took(seen);
+        call(cp, "touch", xy, 1, 512, 240);
+        check("carplay: a fixed size is scaled from the display", took(seen), "touch 1/1 at 400,240;");
+
+        // Everything else goes through as it is, a refusal too.
+        rotary.invoke(ours, 2);
+        check("carplay: the knob goes to stock", took(seen), "rotary 2;");
+        String said = "nothing";
+        try {
+            rotary.invoke(ours, 99);
+        } catch (InvocationTargetException e) {
+            said = String.valueOf(e.getTargetException().getMessage());
+        }
+        check("carplay: stock's own exception reaches the HMI", said, "stock says no");
+
+        // The service came back (the HMI sets a new one): wrapped again, touches go to it.
+        StringBuffer seen2 = new StringBuffer();
+        Object service2 = stockCarplay(seen2, dsi);
+        c.dsiCarplayProxy.dsi = service2;
+        call(cp, "round", probe, false);
+        call(cp, "touch", xy, 1, 512, 240);
+        check("carplay: a new service is wrapped and used", took(seen) + took(seen2), "touch 1/1 at 400,240;");
+
+        // Off: stock again, but not while it is still wanted.
+        call(cp, "stop", none);
+        check("carplay: still on, still wrapped", c.dsiCarplayProxy.dsi != service2, true);
+        set("cpWanted", Boolean.FALSE);
+        call(cp, "stop", none);
+        check("carplay: off, the stock service is back", c.dsiCarplayProxy.dsi == service2, true);
+
+        // A controller that holds the service itself: its empty stand-in is left alone, the real one wrapped.
+        load(jar, fakes, "old");
+        cp = touch.getClassLoader().loadClass("local.clustermap.CpTouch");
+        set("cpWanted", Boolean.TRUE);
+        dsi = stock.loadClass("org.dsi.ifc.carplay.DSICarplay");
+        cfgClass = stock.loadClass("org.dsi.ifc.carplay.ServiceConfiguration");
+        start = dsi.getMethod("startService", cfgClass);
+        features = cfgClass.getField("inputFeatures");
+        cfg = cfgClass.getConstructor().newInstance();
+        service = stockCarplay(seen, dsi);
+        DirectController dc = new DirectController();
+        Object nothing = stock.loadClass("org.dsi.ifc.carplay.NullDSICarplay").getConstructor().newInstance();
+        dc.dsiCarplay = nothing;
+        field(cp, "controller").set(null, dc);
+        call(cp, "round", probe, false);
+        check("carplay, direct: the stand-in for no service is left alone", dc.dsiCarplay == nothing, true);
+        dc.dsiCarplay = service;
+        call(cp, "round", probe, false);
+        check("carplay, direct: the real service is wrapped", dc.dsiCarplay != service, true);
+        features.setInt(cfg, 9);
+        start.invoke(dc.dsiCarplay, cfg);
+        check("carplay, direct: a touchscreen added", took(seen) + " " + field(cp, "announced").get(null), "start 13; true");
+        call(cp, "touch", xy, 1, 512, 240);
+        check("carplay, direct: a tap reaches the service", took(seen).startsWith("touch 1/1 at "), true);
+        set("cpWanted", Boolean.FALSE);
+        call(cp, "stop", none);
+        check("carplay, direct: off, the stock service is back", dc.dsiCarplay == service, true);
+
+        // A train whose controller is built otherwise stays stock.
+        load(jar, fakes, "old");
+        cp = touch.getClassLoader().loadClass("local.clustermap.CpTouch");
+        set("cpWanted", Boolean.TRUE);
+        field(cp, "controller").set(null, new Object());
+        call(cp, "round", probe, false);
+        check("carplay: another train's controller is left alone", field(cp, "wrapper").get(null), null);
     }
 
     /* The newer interface (AUG22, AU37x, AU43x, AU62x, AU276): the finger's position. */

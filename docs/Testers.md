@@ -96,7 +96,32 @@ way as your finger, whether a tap lands under the dot, and whether holding
 still, then moving, drags. A control panel with only a knob, and VW, SEAT and
 Skoda units, stay as they are.
 
-## 4. Send the logs
+## 4. The cursor in CarPlay
+
+It has its own switch, in the same menu (**ClusterMapTouchpad**):
+
+| Entry | What it does |
+|---|---|
+| 19 / 20 | CarPlay cursor ON / OFF, from the iPhone's next connection |
+
+1. Choose **19** (or set `CLUSTERMAP_CP_TOUCH_CURSOR=1` in the card's
+   `gal_dualscreen.conf`). If the Android Auto cursor does not run in this
+   car yet, install again and reboot: that adds the cursor's files.
+2. Plug the iPhone in and open CarPlay. If no cursor shows, unplug the
+   iPhone and plug it in once more: it is told of the touchscreen only when
+   it connects.
+3. Swipe, tap, hold still and move to drag the map and a list, and tap the
+   pad's edges, which move CarPlay's focus. The knob works as before.
+4. Unplug the iPhone and plug it in again during the drive: the cursor
+   should come back.
+5. Choose **20** and plug the iPhone in again: CarPlay's touchpad is stock
+   again.
+
+Only an A6 C7.5 `K3663` is car-tested, with the iPhone on a cable. Every
+other car is new to us, wireless CarPlay too. Please tell us which steps
+worked, and send the logs even if nothing happened.
+
+## 5. Send the logs
 
 1. Green menu > ClusterMap > **3. Save logs to SD**, before switching off
    (the logs live in memory until then).
@@ -114,5 +139,5 @@ What we read in them:
 | `clustermap-speedbadge.log` | whether the car's speed, the camera's traffic signs and the navigation's limit reach the unit (`speed from:`, `camera sign`, `limit:` lines) |
 | `speed_badge_places.txt` | where you placed the badge, on which window size |
 | `clustermap-speedbadge.where` | where the player drew it |
-| `clustermap-aatouch.log` | whether the touchpad gave finger moves, the cursor's speed, the taps sent, and whether the phone was told of a touchscreen (`announce:`) |
+| `clustermap-aatouch.log` | whether the touchpad gave finger moves, the cursor's speed, the taps sent, and whether the phone was told of a touchscreen (`announce:`, for CarPlay `carplay startService:`) |
 | `clustermap-aainput.log` | (test log) every key and touchpad event as the unit sees it |

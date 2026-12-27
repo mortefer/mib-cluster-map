@@ -645,10 +645,11 @@ one module with the other.
 <details>
 <summary><a id="touchpad-cursor-settings"></a><code>CLUSTERMAP_AA_TOUCH_CURSOR</code>: the MMI touchpad as a cursor in Android Auto (shipped: off)</summary>
 
-Cars with an MMI touchpad. Car-tested on an A6/A7 C7.5 `K3663`, and on
-the newer Audi interface (A4/A5/Q5/Q7, A3, Q2) on one car so far, an A3/RS3
-8V `P5089`. A knob-only control panel, and VW, SEAT and Skoda units,
-keep everything stock; CarPlay is not affected. After upstream PR #334.
+Cars with an MMI touchpad. Car-tested on an A6/A7 C7.5 `K3663`, and on the
+newer Audi interface (A4/A5/Q5/Q7, A3, Q2) on one car so far, an A3/RS3 8V
+`P5089`. A knob-only control panel, and VW, SEAT and Skoda units, keep
+everything stock. CarPlay has its own switch (below). After upstream
+PR #334.
 
 `1`: on the Android Auto screen the touchpad moves a round cursor over the
 picture, and a tap sends a touch to the phone at the cursor. The knob, BACK
@@ -656,8 +657,8 @@ and the soft keys work as before, and using the knob hides the cursor. The
 phone has to be told the car has a touchscreen, or it ignores the taps. That
 happens only when the unit starts, so **reboot after switching it on or
 off**. Its jar, `ClusterMapAaTouch.jar`, is started by `ClusterMapStart.jar`.
-The install adds both only while this (or `CLUSTERMAP_AA_INPUT_LOG`) is
-`1`, so switching it on takes one install and a reboot; with it off, an
+The install adds both only while this (or `CLUSTERMAP_CP_TOUCH_CURSOR`, or
+`CLUSTERMAP_AA_INPUT_LOG`) is `1`, so switching it on takes one install and a reboot; with it off, an
 install takes them out again. Only on the interfaces (`lsd.jxe`) they were
 checked against, the ones with the stock class; any other is skipped, and
 `update_result.txt` says why. Log:
@@ -688,9 +689,27 @@ Green menu: `ClusterMapTouchpad`. The other settings count within 2 s:
   - `2` is always the dark dot, `3` always the white one.
 
   Entries 15 to 18.
+- `CLUSTERMAP_CP_TOUCH_CURSOR`: the same cursor in CarPlay, with the
+  settings above (shipped: off). To switch it on:
+  1. Entry 19, or `CLUSTERMAP_CP_TOUCH_CURSOR=1` in the card's
+     `gal_dualscreen.conf`.
+  2. The first time only: install again and reboot, which adds the cursor's
+     jar. Not needed if the Android Auto cursor already runs.
+  3. Plug the iPhone in, or unplug it and plug it in again: the cursor
+     counts from the next connection.
+
+  Entry 20 switches it off, also from the next connection. While it is on,
+  the iPhone is told at each connection that the car has a touchscreen, on
+  top of the knob and touchpad, so a tap touches what is under the cursor, a
+  press held still drags, and an edge tap moves CarPlay's focus. It runs on
+  the same units as the Android Auto cursor; where it cannot start, the
+  touchpad stays stock in CarPlay and the log says why. Car-tested on an A6
+  C7.5 `K3663` only, with the iPhone on a cable; wireless CarPlay not tried.
+  How it works:
+  [docs/research/carplay_cursor.md](research/carplay_cursor.md).
 - `CLUSTERMAP_AA_INPUT_LOG`: a log-only test of the keys and touchpad
   events (`/tmp/clustermap-aainput.log`), for units whose pad reports
-  differently. Entries 6 to 8.
+  differently; it also logs what CarPlay is told and sent. Entries 6 to 8.
 
 Testing on another car: [Testers.md](Testers.md).
 

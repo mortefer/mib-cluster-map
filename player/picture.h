@@ -1,5 +1,5 @@
 /*
- * The phone's picture light or dark, for the Android Auto touchpad cursor.
+ * The phone's picture light or dark, for the touchpad cursor.
  *
  * The phone picks its own day or night look (Android Auto's setting can
  * force either, whatever the car says), and it never tells the car. The
@@ -9,8 +9,9 @@
  * It turns light at PICTURE_LIGHT and dark again at PICTURE_DARK (a margin,
  * so a park or a lake on the map does not flip it), and writes PICTURE_FILE,
  * "<1 light, 0 dark> <mean luma 0-255>", each time. All of it only with the
- * cursor on (CLUSTERMAP_AA_TOUCH_CURSOR=1, read when the player starts: the
- * cursor itself needs a reboot to come on); off, nothing is measured or
+ * cursor on (CLUSTERMAP_AA_TOUCH_CURSOR=1, or CarPlay's
+ * CLUSTERMAP_CP_TOUCH_CURSOR=1, read when the player starts: at each phone
+ * connection, from which the cursor counts too); off, nothing is measured or
  * written. AaTouch uses the file while it is fresh (6 s); without
  * frames in memory (NvSS draws straight to the cockpit, no phone, the map
  * off) the file gets old and the cursor follows the car's design.
@@ -23,7 +24,7 @@
 #define PICTURE_LIGHT 130
 #define PICTURE_DARK 100
 
-static bool g_pictureOn = false;          /* CLUSTERMAP_AA_TOUCH_CURSOR=1 */
+static bool g_pictureOn = false;          /* one of the two cursors is on */
 static int g_pictureLight = -1;           /* -1 not measured yet, 0 dark, 1 light */
 static uint64_t g_pictureAtUs = 0;
 

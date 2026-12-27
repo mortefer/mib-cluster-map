@@ -6,6 +6,9 @@ The goal is one package that puts the phone's map on the cluster for both
 phone types. Only one phone projects at a time, so the two only have to share
 the cluster, never use it at once.
 
+The MMI touchpad can be a cursor in CarPlay too, off by default:
+[how to switch it on](Settings.md#touchpad-cursor-settings).
+
 ## Design
 
 Android Auto already reaches the cluster like this:
